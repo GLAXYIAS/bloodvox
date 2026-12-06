@@ -21,7 +21,7 @@ jobs:
           set -euo pipefail
           git config user.name "GLAXYIAS"
           git config user.email "GLAXYIAS@users.noreply.github.com"
-          base64 -d update.patch.gz.b64 | gunzip > update.patch
+          gzip -dc update.patch.gz.b64 > update.patch
           git apply --index --unidiff-zero --whitespace=nowarn update.patch
           git rm -q .github/workflows/apply-update.yml update.patch.gz.b64
           git commit -m "Recover from a blank picture instead of going silent" -m "Handle a dropped WebGL context by reconnecting or reloading, keep checking the presented frame instead of giving up after fifteen seconds, recover through safe, compatibility and direct drawing when the canvas stays blank, refresh a page left open across an update, and add a GRAPHICS switch to the menu so the picture can be fixed by hand." -m "🤖 Generated with Codebuff" -m "Co-Authored-By: Codebuff <noreply@codebuff.com>"
