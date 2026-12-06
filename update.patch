@@ -1,0 +1,36 @@
+diff --git a/index.html b/index.html
+index 481bd4b..dc9660e 100644
+--- a/index.html
++++ b/index.html
+@@ -36,0 +37,4 @@
++        /* The page disables text selection, but the failure report has to be
++           selectable so COPY DETAILS has something to fall back to. */
++        user-select: text;
++        -webkit-user-select: text;
+@@ -878,0 +883,3 @@
++            // Safe graphics only changes render flags, so it cannot help a
++            // browser that has no 3D graphics at all.
++            safeModeBtn.hidden = true;
+diff --git a/src/main.js b/src/main.js
+index f4ae3a0..efe49ec 100644
+--- a/src/main.js
++++ b/src/main.js
+@@ -82,4 +82 @@ const WEBGL1 = renderer.capabilities.isWebGL2 === false;
+-if (WEBGL1) {
+-  RES_SCALE = Math.min(RES_SCALE, 0.6);
+-  document.body.classList.add('webgl1');
+-}
++if (WEBGL1) RES_SCALE = Math.min(RES_SCALE, 0.6);
+diff --git a/src/style.css b/src/style.css
+index 48e134f..77c0ffc 100644
+--- a/src/style.css
++++ b/src/style.css
+@@ -867 +867 @@ h1 span {
+-  padding: 13px 20px;
++  padding: 13px 18px;
+@@ -869 +869,4 @@ h1 span {
+-  letter-spacing: 4px;
++  letter-spacing: 3px;
++  /* The Battle Royale label (DROP INTO THE ISLAND) is the longest one; keep
++     it on a single line so the footer never grows or clips. */
++  white-space: nowrap;
