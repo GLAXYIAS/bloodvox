@@ -79,10 +79,7 @@ renderer.setPixelRatio(1);
 // maps and the full internal resolution are too heavy for them. Drop to the
 // safe settings instead of running at a few frames per second.
 const WEBGL1 = renderer.capabilities.isWebGL2 === false;
-if (WEBGL1) {
-  RES_SCALE = Math.min(RES_SCALE, 0.6);
-  document.body.classList.add('webgl1');
-}
+if (WEBGL1) RES_SCALE = Math.min(RES_SCALE, 0.6);
 renderer.shadowMap.enabled = !LOW_MODE && !WEBGL1;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = COMPAT_MODE ? THREE.LinearSRGBColorSpace : THREE.SRGBColorSpace;

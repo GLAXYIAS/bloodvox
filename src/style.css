@@ -864,9 +864,12 @@ h1 span {
 
 .overlay-actions #start {
   margin-top: 0;
-  padding: 13px 20px;
+  padding: 13px 18px;
   font-size: 12px;
-  letter-spacing: 4px;
+  letter-spacing: 3px;
+  /* The Battle Royale label (DROP INTO THE ISLAND) is the longest one; keep
+     it on a single line so the footer never grows or clips. */
+  white-space: nowrap;
 }
 
 .overlay-actions #settings-button,

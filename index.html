@@ -34,6 +34,10 @@
       .boot-state.bad { color: #e05a45; }
       .boot-copy { margin-top: 8px; font-size: 12px; line-height: 1.6; color: #8e877b; }
       .boot-detail {
+        /* The page disables text selection, but the failure report has to be
+           selectable so COPY DETAILS has something to fall back to. */
+        user-select: text;
+        -webkit-user-select: text;
         margin-top: 12px;
         max-height: 180px;
         overflow: auto;
@@ -876,6 +880,9 @@
               '3D GRAPHICS TURNED OFF',
               'Nothing in the game is broken: this browser is refusing to provide WebGL at all. Turn on hardware acceleration, update the browser, or open the page in Chrome, Edge or Firefox.'
             );
+            // Safe graphics only changes render flags, so it cannot help a
+            // browser that has no 3D graphics at all.
+            safeModeBtn.hidden = true;
           } else {
             // Release the probe context immediately. Browsers cap the number of
             // live WebGL contexts, and holding this one can make the game's own
