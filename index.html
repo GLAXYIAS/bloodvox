@@ -236,6 +236,7 @@
 
     <div id="overlay">
       <div class="panel">
+        <div class="panel-scroll">
         <h1>BLOOD<span>VOX</span></h1>
         <p class="tag">voxel gore &middot; euphoria ragdolls &middot; no mercy</p>
 
@@ -326,13 +327,14 @@
           </label>
         </div>
 
+        <p class="note">Sixteen service firearms, sixteen black-market variants and a full melee rack feed ten assignable slots. Buy attachments for equipped guns, attach them physically, and keep every purchase and configuration between sessions.<br />Sandbox arenas, endless waves and the new 1v1 BUILD BATTLE. Euphoria-style active ragdolls with procedural dismemberment, finite blood loss, ballistic drop and melee carving. The armour is real — aim for the face.</p>
+        </div>
         <div class="overlay-actions">
           <button id="start">ENTER THE PIT</button>
           <button id="settings-button" class="ghost" type="button">SETTINGS <span>O</span></button>
           <button id="armory-button" class="ghost" type="button">ARMOURY <span>B</span></button>
           <a id="lab-button" href="?lab=1">RAGDOLL LAB <span>TESTS</span></a>
         </div>
-        <p class="note">Sixteen service firearms, sixteen black-market variants and a full melee rack feed ten assignable slots. Buy attachments for equipped guns, attach them physically, and keep every purchase and configuration between sessions.<br />Sandbox arenas, endless waves and the new 1v1 BUILD BATTLE. Euphoria-style active ragdolls with procedural dismemberment, finite blood loss, ballistic drop and melee carving. The armour is real — aim for the face.</p>
       </div>
     </div>
 
@@ -821,7 +823,29 @@
         reload.addEventListener('click', function () { location.reload(); });
         copyDetails.addEventListener('click', function () {
           var text = state.textContent + '\n' + detail.textContent;
-          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).catch(function () {});
+          function copied() {
+            copyDetails.textContent = 'COPIED';
+            setTimeout(function () { copyDetails.textContent = 'COPY DETAILS'; }, 2500);
+          }
+          function selectIt() {
+            // Copying can be blocked by a browser policy or a non-secure page.
+            // Selecting the visible report still lets the player send it.
+            try {
+              var range = document.createRange();
+              range.selectNodeContents(detail);
+              var selection = window.getSelection();
+              selection.removeAllRanges();
+              selection.addRange(range);
+              copyDetails.textContent = 'SELECTED — PRESS CTRL+C';
+            } catch (error) {
+              copyDetails.textContent = 'SELECT THE TEXT BELOW';
+            }
+          }
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(copied, selectIt);
+          } else {
+            selectIt();
+          }
         });
         resetData.addEventListener('click', function () {
           try {

@@ -81,7 +81,7 @@ renderer.setPixelRatio(1);
 const WEBGL1 = renderer.capabilities.isWebGL2 === false;
 if (WEBGL1) {
   RES_SCALE = Math.min(RES_SCALE, 0.6);
-  document.body.classList.add('compat');
+  document.body.classList.add('webgl1');
 }
 renderer.shadowMap.enabled = !LOW_MODE && !WEBGL1;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
