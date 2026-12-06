@@ -88,9 +88,12 @@ export const KEYBIND_DEFS = [
   { id: 'settings', label: 'Close settings (menu)', group: 'INTERFACE', default: 'KeyO' },
 ];
 
-export const DEFAULT_KEYBINDS = Object.fromEntries(
-  KEYBIND_DEFS.map((def) => [def.id, def.default]),
-);
+// Built without Object.fromEntries so the bundle also runs in older browsers
+// that only offer WebGL 1.
+export const DEFAULT_KEYBINDS = KEYBIND_DEFS.reduce((all, def) => {
+  all[def.id] = def.default;
+  return all;
+}, {});
 export const KEYBINDS = { ...DEFAULT_KEYBINDS };
 
 const KEYBIND_STORAGE_KEY = 'bloodvox.keybinds.v1';

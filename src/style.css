@@ -834,7 +834,9 @@ h1 span {
 /* ---------- overlay actions + armoury ---------- */
 #overlay {
   padding: 18px 0;
-  overflow-y: auto;
+  /* The panel is the only scroll container. Two nested scrollbars made the
+     menu look stuck on short screens because scrolling the page moved nothing. */
+  overflow: hidden;
 }
 
 .overlay-actions {
@@ -844,6 +846,13 @@ h1 span {
   flex-wrap: wrap;
   gap: 10px;
   margin-top: 4px;
+  /* Keep ENTER THE PIT on screen on short windows: the panel scrolls, and the
+     start button used to sit far below the fold with no visible action. */
+  position: sticky;
+  bottom: -1px;
+  z-index: 4;
+  padding: 14px 0 10px;
+  background: linear-gradient(180deg, rgba(10, 9, 11, 0) 0%, rgba(9, 9, 11, 0.95) 24%, rgba(8, 8, 10, 0.99) 100%);
 }
 
 .overlay-actions #start {

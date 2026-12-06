@@ -63,7 +63,7 @@ if (!DIRECT_MODE) {
     DIRECT_MODE = true;
   }
 }
-const RES_SCALE = COMPAT_MODE ? 0.45 : SAFE_MODE ? 0.6 : 0.9;
+let RES_SCALE = COMPAT_MODE ? 0.45 : SAFE_MODE ? 0.6 : 0.9;
 
 const renderer = new THREE.WebGLRenderer({
   canvas,
@@ -75,7 +75,15 @@ const renderer = new THREE.WebGLRenderer({
   failIfMajorPerformanceCaveat: false,
 });
 renderer.setPixelRatio(1);
-renderer.shadowMap.enabled = !LOW_MODE;
+// Graphics cards that only offer WebGL 1 still render the game, but shadow
+// maps and the full internal resolution are too heavy for them. Drop to the
+// safe settings instead of running at a few frames per second.
+const WEBGL1 = renderer.capabilities.isWebGL2 === false;
+if (WEBGL1) {
+  RES_SCALE = Math.min(RES_SCALE, 0.6);
+  document.body.classList.add('compat');
+}
+renderer.shadowMap.enabled = !LOW_MODE && !WEBGL1;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = COMPAT_MODE ? THREE.LinearSRGBColorSpace : THREE.SRGBColorSpace;
 renderer.toneMapping = COMPAT_MODE ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
@@ -108,7 +116,7 @@ scene.add(ambient);
 
 const sun = new THREE.DirectionalLight(0xffe8d0, 3.95);
 sun.position.set(14, 22, 10);
-sun.castShadow = !LOW_MODE;
+sun.castShadow = !LOW_MODE && !WEBGL1;
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.camera.left = -26;
 sun.shadow.camera.right = 26;

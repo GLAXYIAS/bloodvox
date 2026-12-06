@@ -841,9 +841,17 @@
         // pass this check and then fail silently during renderer creation.
         try {
           var probe = document.createElement('canvas');
+          // Older graphics cards only provide WebGL 1. Three.js still renders
+          // there (main.js drops the heavy settings automatically), so accept
+          // either version instead of refusing to start.
           var gl = probe.getContext('webgl2');
+          if (!gl) gl = probe.getContext('webgl') || probe.getContext('experimental-webgl');
           if (!gl) {
-            showFailure('BLOODVOX needs WebGL 2, which this browser did not provide. Enable hardware acceleration, update the browser, or try Chrome, Edge or Firefox.');
+            showFailure(
+              'This browser did not give the game any 3D graphics (WebGL). Chrome, Edge and Firefox all include it, so opening this page in one of those, or turning on "Use graphics acceleration" in the browser settings and reloading, fixes it.',
+              '3D GRAPHICS TURNED OFF',
+              'Nothing in the game is broken: this browser is refusing to provide WebGL at all. Turn on hardware acceleration, update the browser, or open the page in Chrome, Edge or Firefox.'
+            );
           } else {
             // Release the probe context immediately. Browsers cap the number of
             // live WebGL contexts, and holding this one can make the game's own
