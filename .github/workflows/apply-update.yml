@@ -1,0 +1,28 @@
+name: Apply update
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Apply the update
+        run: |
+          set -euo pipefail
+          git config user.name "GLAXYIAS"
+          git config user.email "GLAXYIAS@users.noreply.github.com"
+          gzip -dc update.patch.gz.b64 > update.patch
+          git apply --index --whitespace=nowarn update.patch
+          git rm -q .github/workflows/apply-update.yml update.patch.gz.b64
+          git commit -m "Offer DIRECT from the menu and keep the failure card usable" -m "Put the graphics fix where ESC lands, add a DIRECT last resort to the menu and to the failure card, release the captured mouse when a failure card appears, let the card scroll on a short window, report a frozen render loop again, and stop reloading when the active mode is clicked." -m "🤖 Generated with Codebuff" -m "Co-Authored-By: Codebuff <noreply@codebuff.com>"
+          git push origin HEAD:main
