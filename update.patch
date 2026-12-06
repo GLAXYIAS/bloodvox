@@ -1,0 +1,108 @@
+diff --git a/index.html b/index.html
+index a48503e..481bd4b 100644
+--- a/index.html
++++ b/index.html
+@@ -238,0 +239 @@
++        <div class="panel-scroll">
+@@ -328,0 +330,2 @@
++        <p class="note">Sixteen service firearms, sixteen black-market variants and a full melee rack feed ten assignable slots. Buy attachments for equipped guns, attach them physically, and keep every purchase and configuration between sessions.<br />Sandbox arenas, endless waves and the new 1v1 BUILD BATTLE. Euphoria-style active ragdolls with procedural dismemberment, finite blood loss, ballistic drop and melee carving. The armour is real — aim for the face.</p>
++        </div>
+@@ -335 +337,0 @@
+-        <p class="note">Sixteen service firearms, sixteen black-market variants and a full melee rack feed ten assignable slots. Buy attachments for equipped guns, attach them physically, and keep every purchase and configuration between sessions.<br />Sandbox arenas, endless waves and the new 1v1 BUILD BATTLE. Euphoria-style active ragdolls with procedural dismemberment, finite blood loss, ballistic drop and melee carving. The armour is real — aim for the face.</p>
+@@ -824 +826,23 @@
+-          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).catch(function () {});
++          function copied() {
++            copyDetails.textContent = 'COPIED';
++            setTimeout(function () { copyDetails.textContent = 'COPY DETAILS'; }, 2500);
++          }
++          function selectIt() {
++            // Copying can be blocked by a browser policy or a non-secure page.
++            // Selecting the visible report still lets the player send it.
++            try {
++              var range = document.createRange();
++              range.selectNodeContents(detail);
++              var selection = window.getSelection();
++              selection.removeAllRanges();
++              selection.addRange(range);
++              copyDetails.textContent = 'SELECTED — PRESS CTRL+C';
++            } catch (error) {
++              copyDetails.textContent = 'SELECT THE TEXT BELOW';
++            }
++          }
++          if (navigator.clipboard && navigator.clipboard.writeText) {
++            navigator.clipboard.writeText(text).then(copied, selectIt);
++          } else {
++            selectIt();
++          }
+diff --git a/src/main.js b/src/main.js
+index 9c20c46..f4ae3a0 100644
+--- a/src/main.js
++++ b/src/main.js
+@@ -84 +84 @@ if (WEBGL1) {
+-  document.body.classList.add('compat');
++  document.body.classList.add('webgl1');
+diff --git a/src/style.css b/src/style.css
+index 3233df0..48e134f 100644
+--- a/src/style.css
++++ b/src/style.css
+@@ -252,2 +252,4 @@ body.compat #game {
+-  overflow-y: auto;
+-  padding: 34px 40px 28px;
++  display: flex;
++  flex-direction: column;
++  overflow: hidden;
++  padding: 0;
+@@ -259,0 +262,9 @@ body.compat #game {
++/* The menu content scrolls inside the panel so the action row can be a real
++   footer. Nothing is ever covered and the start button is always on screen. */
++.panel-scroll {
++  flex: 1 1 auto;
++  min-height: 0;
++  overflow-y: auto;
++  padding: 34px 40px 10px;
++}
++
+@@ -842,0 +854 @@ h1 span {
++  flex: 0 0 auto;
+@@ -846,10 +858,5 @@ h1 span {
+-  flex-wrap: wrap;
+-  gap: 10px;
+-  margin-top: 4px;
+-  /* Keep ENTER THE PIT on screen on short windows: the panel scrolls, and the
+-     start button used to sit far below the fold with no visible action. */
+-  position: sticky;
+-  bottom: -1px;
+-  z-index: 4;
+-  padding: 14px 0 10px;
+-  background: linear-gradient(180deg, rgba(10, 9, 11, 0) 0%, rgba(9, 9, 11, 0.95) 24%, rgba(8, 8, 10, 0.99) 100%);
++  flex-wrap: nowrap;
++  gap: 8px;
++  padding: 12px 16px 14px;
++  border-top: 1px solid rgba(190, 60, 45, 0.22);
++  background: linear-gradient(180deg, rgba(12, 10, 11, 0.96), rgba(8, 8, 10, 0.99));
+@@ -859,0 +867,12 @@ h1 span {
++  padding: 13px 20px;
++  font-size: 12px;
++  letter-spacing: 4px;
++}
++
++.overlay-actions #settings-button,
++.overlay-actions #armory-button,
++.overlay-actions #lab-button {
++  padding: 13px 12px;
++  font-size: 9px;
++  letter-spacing: 2px;
++  white-space: nowrap;
+@@ -1108,2 +1127,10 @@ h1 span {
+-  .panel {
+-    padding: 24px 20px;
++  .panel-scroll {
++    padding: 24px 20px 8px;
++  }
++  .overlay-actions {
++    flex-wrap: wrap;
++    padding: 10px 12px 12px;
++  }
++  .overlay-actions #start {
++    flex: 1 1 100%;
++    padding: 13px 16px;
