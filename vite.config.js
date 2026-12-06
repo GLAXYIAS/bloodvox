@@ -8,9 +8,11 @@ const extraHosts = (process.env.VITE_ALLOWED_HOSTS || '')
   .map((h) => h.trim())
   .filter(Boolean);
 
-export default defineConfig(({ command }) => ({
-  // Production is served from https://glaxyias.github.io/bloodvox/.
-  base: command === 'build' ? '/bloodvox/' : '/',
+export default defineConfig({
+  // Relative asset paths keep the build working from any location: GitHub Pages
+  // (/bloodvox/), a plain static server at the domain root, a subfolder, or a
+  // URL-rewriting proxy. Absolute paths break in all but the first case.
+  base: './',
   server: {
     host: '0.0.0.0',
     port: 3001,
@@ -29,4 +31,4 @@ export default defineConfig(({ command }) => ({
       },
     },
   },
-}));
+});

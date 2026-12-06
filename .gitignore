@@ -2,6 +2,7 @@
 node_modules/
 dist/
 freebuff-sites-build/
+bloodvox-standalone.html
 
 # Local tooling, browser downloads, caches, test probes and screenshots
 /.*

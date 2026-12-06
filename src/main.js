@@ -2489,7 +2489,9 @@ if (LAB_MODE) {
   if (note) note.textContent = 'One live subject, five thousand health, no AI aggression. Shoot any body part; targets respawn automatically after death.';
   const labButton = document.getElementById('lab-button');
   if (labButton) {
-    labButton.href = './';
+    // location.pathname works both on the deployed site and when the page is
+    // opened straight from disk, where './' points at the containing folder.
+    labButton.href = location.pathname;
     labButton.innerHTML = 'LEAVE LAB <span>ARENA</span>';
   }
 }
