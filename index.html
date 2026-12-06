@@ -23,8 +23,13 @@
         inset: 0;
         z-index: 9999;
         display: flex;
-        align-items: center;
+        align-items: flex-start;
         justify-content: center;
+        /* A failure report with a full detail block and five buttons can be
+           taller than a short window. Let the cover scroll instead of hiding
+           its lower buttons off screen. */
+        overflow-y: auto;
+        padding: 20px;
         background: #06070a;
         color: #e9e3d8;
         font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
@@ -34,6 +39,9 @@
         width: 90vw;
         max-width: 560px;
         width: min(560px, 90vw);
+        /* auto margins centre the card when it fits and let it scroll from the
+           top when it does not. */
+        margin: auto;
         padding: 26px 28px;
         border: 1px solid rgba(190, 60, 45, 0.32);
         background: linear-gradient(180deg, rgba(15, 12, 12, 0.97), rgba(8, 8, 10, 0.98));
@@ -113,6 +121,7 @@
           <button id="boot-copy-details" type="button" class="ghost" hidden>COPY DETAILS</button>
           <button id="boot-reset-data" type="button" class="ghost" hidden>RESET GAME DATA</button>
           <button id="boot-safe-mode" type="button" class="ghost" hidden>TRY SAFE MODE</button>
+          <button id="boot-direct-mode" type="button" class="ghost" hidden>TRY DIRECT MODE</button>
         </div>
       </div>
     </div>
@@ -259,6 +268,19 @@
         <h1>BLOOD<span>VOX</span></h1>
         <p class="tag">voxel gore &middot; euphoria ragdolls &middot; no mercy</p>
 
+        <div class="setting-row graphics-row">
+          <div class="setting-copy">
+            <b>GRAPHICS</b>
+            <span>Black picture or a very slow game? Pick SAFE. Oldest graphics cards: COMPAT. Still black? Pick DIRECT, the last resort, which draws straight to the screen. The page reloads with the choice, and it is remembered.</span>
+          </div>
+          <div class="graphics-choices" role="group" aria-label="Graphics mode">
+            <button type="button" data-graphics="normal">NORMAL</button>
+            <button type="button" data-graphics="safe">SAFE</button>
+            <button type="button" data-graphics="compat">COMPAT</button>
+            <button type="button" data-graphics="direct">DIRECT</button>
+          </div>
+        </div>
+
         <div class="keys">
           <div><b>W A S D</b><span>move</span></div>
           <div><b>MOUSE</b><span>aim</span></div>
@@ -344,18 +366,6 @@
             <input type="checkbox" id="armed-npcs" />
             <span class="slider"></span>
           </label>
-        </div>
-
-        <div class="setting-row graphics-row">
-          <div class="setting-copy">
-            <b>GRAPHICS</b>
-            <span>Black picture or a very slow game? Pick SAFE. Still nothing? Pick COMPATIBILITY, which is made for the oldest graphics cards. The page reloads with the choice, and it is remembered.</span>
-          </div>
-          <div class="graphics-choices" role="group" aria-label="Graphics mode">
-            <button type="button" data-graphics="normal">NORMAL</button>
-            <button type="button" data-graphics="safe">SAFE</button>
-            <button type="button" data-graphics="compat">COMPAT</button>
-          </div>
         </div>
 
         <p class="note">Sixteen service firearms, sixteen black-market variants and a full melee rack feed ten assignable slots. Buy attachments for equipped guns, attach them physically, and keep every purchase and configuration between sessions.<br />Sandbox arenas, endless waves and the new 1v1 BUILD BATTLE. Euphoria-style active ragdolls with procedural dismemberment, finite blood loss, ballistic drop and melee carving. The armour is real — aim for the face.</p>
@@ -567,6 +577,7 @@
         var copyDetails = document.getElementById('boot-copy-details');
         var resetData = document.getElementById('boot-reset-data');
         var safeModeBtn = document.getElementById('boot-safe-mode');
+        var directModeBtn = document.getElementById('boot-direct-mode');
         var failed = false;
         var started = false;
         var slowTimer = 0;
@@ -578,6 +589,9 @@
 
         function showFailure(message, title, copyText) {
           failed = true;
+          // The mouse belongs to the game while it is captured. Give it back,
+          // or the buttons on this card cannot be clicked at all.
+          try { if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock(); } catch (error) { /* ignore */ }
           boot.hidden = false;
           state.textContent = title || 'STARTUP FAILED';
           state.className = 'boot-state bad';
@@ -588,6 +602,17 @@
           copyDetails.hidden = false;
           resetData.hidden = false;
           safeModeBtn.hidden = false;
+          directModeBtn.hidden = directInUse();
+        }
+
+        // Direct drawing bypasses the step a broken compositor blacks out, so
+        // it is the last manual escape when the picture stays black. It has no
+        // presented copy to inspect, so the card must not offer it twice.
+        function directInUse() {
+          try {
+            if (window.__bloodvoxGraphics && window.__bloodvoxGraphics.direct) return true;
+          } catch (error) { /* diagnostics must never block rendering */ }
+          try { return new URLSearchParams(location.search).has('direct'); } catch (error) { return false; }
         }
 
         // Hooks the running game uses to report a graphics failure, show a
@@ -595,7 +620,12 @@
         window.__bloodvoxFail = showFailure;
         window.__bloodvoxContextLost = false;
         var notice = null;
+        var noticeTimer = 0;
         window.__bloodvoxNotice = function (title, text) {
+          // Any new notice replaces the old one, including its timer, so a
+          // later "graphics restarted" message is never wiped by an earlier
+          // notice timing out.
+          if (noticeTimer) { clearTimeout(noticeTimer); noticeTimer = 0; }
           if (!text) {
             if (notice) { notice.parentNode.removeChild(notice); notice = null; }
             return;
@@ -864,11 +894,19 @@
             drawnAt = now;
           }
           var looping = now - lastFrameAt < 2500;
-          if (!window.__bloodvoxContextLost && looping && now - drawnAt > 6000) {
+          // A window that is covered or in the background is allowed to stop
+          // animating, and the browser throttles it on purpose. Only judge the
+          // loop while the player is actually looking at it.
+          var watched = true;
+          try { watched = document.hasFocus(); } catch (error) { watched = true; }
+          if (!window.__bloodvoxContextLost && watched && (!looping || now - drawnAt > 6000)) {
             blackDone = true;
             var stallGl = window.__bloodvoxDisplay && window.__bloodvoxDisplay.glCanvas;
             showFailure(
-              'The page kept animating for ' + Math.round((now - drawnAt) / 1000) + ' seconds without a single frame.\nDrawing buffer: ' + (stallGl ? stallGl.width + 'x' + stallGl.height : 'none') + '\nGPU: ' + gpuReport().renderer,
+              (looping
+                ? 'The page kept animating for ' + Math.round((now - drawnAt) / 1000) + ' seconds without a single frame.'
+                : 'The page stopped receiving animation frames ' + Math.round((now - lastFrameAt) / 1000) + ' seconds ago.') +
+              '\nDrawing buffer: ' + (stallGl ? stallGl.width + 'x' + stallGl.height : 'none') + '\nGPU: ' + gpuReport().renderer,
               'RENDER LOOP STALLED',
               'The game is running but the graphics card stopped receiving frames. Reload; if this happens again the details below identify the graphics stack.'
             );
@@ -1022,6 +1060,12 @@
         document.addEventListener('visibilitychange', function () {
           if (document.visibilityState === 'visible') lastFrameAt = performance.now();
         });
+        // Coming back to the window after another program covered it gets the
+        // same grace as returning to the tab: a covered window is throttled.
+        window.addEventListener('focus', function () {
+          lastFrameAt = performance.now();
+          drawnAt = performance.now();
+        });
 
         window.addEventListener('error', function (event) {
           if (started || failed) return;
@@ -1077,6 +1121,9 @@
         });
         safeModeBtn.addEventListener('click', function () {
           reloadInto(safeMode ? 'compat' : 'safe');
+        });
+        directModeBtn.addEventListener('click', function () {
+          reloadWith({ safe: safeMode, compat: compatMode, direct: true });
         });
 
         // Fail fast with a readable message when the browser cannot render 3D.
@@ -1137,8 +1184,8 @@
           try {
             var graphicsInfo = window.__bloodvoxGraphics || {};
             if (graphicsInfo.direct) {
-              window.__bloodvoxNotice('DIRECT PICTURE MODE', 'if the screen is still black, press ESC and choose SAFE under GRAPHICS');
-              setTimeout(function () { window.__bloodvoxNotice(null, null); }, 12000);
+              window.__bloodvoxNotice('DIRECT PICTURE MODE', 'if the screen is still black, press ESC, then pick SAFE or COMPAT in the GRAPHICS row at the top of the menu');
+              noticeTimer = setTimeout(function () { noticeTimer = 0; window.__bloodvoxNotice(null, null); }, 12000);
             }
           } catch (error) { /* storage may be blocked */ }
         });

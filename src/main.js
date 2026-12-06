@@ -45,15 +45,15 @@ const GRAPHICS_STORAGE_KEY = 'bloodvox.graphics';
 function storedGraphicsMode() {
   try {
     const value = localStorage.getItem(GRAPHICS_STORAGE_KEY);
-    return value === 'safe' || value === 'compat' ? value : 'normal';
+    return value === 'safe' || value === 'compat' || value === 'direct' ? value : 'normal';
   } catch (error) {
     // Private windows and blocked storage throw on access.
     return 'normal';
   }
 }
-const URL_GRAPHICS_MODE = PARAMS.has('compat') ? 'compat' : PARAMS.has('safe') ? 'safe' : null;
+const URL_GRAPHICS_MODE = PARAMS.has('compat') ? 'compat' : PARAMS.has('safe') ? 'safe' : PARAMS.has('direct') ? 'direct' : null;
 const GRAPHICS_MODE = URL_GRAPHICS_MODE || storedGraphicsMode();
-const SAFE_MODE = GRAPHICS_MODE !== 'normal';
+const SAFE_MODE = GRAPHICS_MODE === 'safe';
 const COMPAT_MODE = GRAPHICS_MODE === 'compat';
 const LOW_MODE = SAFE_MODE || COMPAT_MODE;
 
@@ -65,7 +65,7 @@ const gameCanvas = document.getElementById('game');
 // copying the finished frame into a plain 2D canvas avoids that compositing path
 // in every browser that supports canvas at all. ?direct=1 opts back into drawing
 // straight to the visible WebGL canvas for maximum speed.
-let DIRECT_MODE = PARAMS.has('direct');
+let DIRECT_MODE = GRAPHICS_MODE === 'direct' || PARAMS.has('direct');
 if (PARAMS.has('blit')) DIRECT_MODE = false;
 let canvas = gameCanvas;
 let displayCtx = null;
@@ -631,8 +631,13 @@ function refreshGraphicsButtons() {
 }
 for (const button of graphicsButtons) {
   button.addEventListener('click', () => {
-    const mode = button.dataset.graphics === 'compat' ? 'compat' : button.dataset.graphics === 'safe' ? 'safe' : 'normal';
+    const picked = button.dataset.graphics;
+    const mode = picked === 'compat' || picked === 'safe' || picked === 'direct' ? picked : 'normal';
     try { localStorage.setItem(GRAPHICS_STORAGE_KEY, mode); } catch (error) { /* storage may be blocked */ }
+    // Clicking the mode that is already on does nothing instead of reloading
+    // the page for no reason. DIRECT is a presentation choice, so it only
+    // counts as current when the game is actually drawing straight to screen.
+    if (mode === GRAPHICS_MODE && (mode === 'direct') === DIRECT_MODE) return;
     const params = new URLSearchParams(location.search);
     params.delete('safe');
     params.delete('compat');
@@ -2177,7 +2182,9 @@ function beginWarmup() {
     ? 'entering the arena · compatibility graphics'
     : SAFE_MODE
       ? 'entering the arena · safe graphics'
-      : 'entering the arena · loading the scene';
+      : DIRECT_MODE
+        ? 'entering the arena · direct picture'
+        : 'entering the arena · loading the scene';
 }
 
 function finishWarmup() {

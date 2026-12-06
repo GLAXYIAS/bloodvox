@@ -616,7 +616,23 @@ h1 span {
 
 /* ---------- graphics switch ---------- */
 /* The manual escape hatch for a blank picture: the player can change how the
-   game draws without knowing anything about graphics settings. */
+   game draws without knowing anything about graphics settings. It sits at the
+   top of the menu, where ESC lands, and gets the full row width so the
+   explanation stays readable and the choices sit under it. */
+.graphics-row {
+  flex-wrap: wrap;
+}
+
+.graphics-row .graphics-choices {
+  width: 100%;
+  justify-content: flex-start;
+  margin-top: 6px;
+}
+
+.graphics-row .graphics-choices button {
+  margin: 0 6px 0 0;
+}
+
 .graphics-choices {
   display: flex;
   flex: 0 0 auto;
