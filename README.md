@@ -41,9 +41,9 @@ If the site will not load at all, use the single-file copy, which works offline 
 ## Graphics
 
 The game uses the browser's built-in 3D graphics. It runs on WebGL 2 and falls back to
-WebGL 1 with lighter settings on older graphics cards. If a machine refuses 3D entirely,
-add `?safe=1` to the address for the lowest settings, or `?compat=1` for the most
-compatible ones.
+WebGL 1 with lighter settings on older graphics cards. If the scene looks wrong, add
+`?safe=1` to the address for lighter graphics, or `?compat=1` for the lowest, most
+compatible settings.
 
 ## Local development
 

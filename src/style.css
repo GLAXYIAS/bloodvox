@@ -247,6 +247,9 @@ body.compat #game {
 }
 
 .panel {
+  /* Fallback first: browsers without min() still get a sensible width. */
+  width: 92vw;
+  max-width: 680px;
   width: min(680px, 92vw);
   max-height: 94vh;
   display: flex;
@@ -856,14 +859,19 @@ h1 span {
   justify-content: center;
   align-items: center;
   flex-wrap: nowrap;
-  gap: 8px;
-  padding: 12px 16px 14px;
+  /* Margins instead of flex gap: browsers older than Chrome 84 do not support
+     gap on flex containers, and those are the ones that may only offer WebGL 1. */
+  padding: 12px 12px 14px;
   border-top: 1px solid rgba(190, 60, 45, 0.22);
   background: linear-gradient(180deg, rgba(12, 10, 11, 0.96), rgba(8, 8, 10, 0.99));
 }
 
+.overlay-actions > * {
+  margin: 0 4px;
+}
+
 .overlay-actions #start {
-  margin-top: 0;
+  margin: 0 4px;
   padding: 13px 18px;
   font-size: 12px;
   letter-spacing: 3px;
@@ -1132,7 +1140,10 @@ h1 span {
   }
   .overlay-actions {
     flex-wrap: wrap;
-    padding: 10px 12px 12px;
+    padding: 6px 8px 8px;
+  }
+  .overlay-actions > * {
+    margin: 4px;
   }
   .overlay-actions #start {
     flex: 1 1 100%;
@@ -1951,3 +1962,8 @@ body.br-active #meat { display: none; }
   #br-minimap-canvas { width: 136px; height: 136px; }
   #br-feed { display: none; }
 }
+
+/* Full-screen layers use `inset: 0` in this file. The build targets Chrome 70
+   (see vite.config.js), so the CSS minifier writes them out as the four
+   top/right/bottom/left positions that older browsers understand. */
+

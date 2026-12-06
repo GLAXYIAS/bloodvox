@@ -21,8 +21,12 @@ export default defineConfig({
   },
   build: {
     // Transpile optional chaining and other post-ES2017 syntax so the bundle
-    // also parses in older WebGL2-capable browsers.
+    // also parses in older browsers.
     target: 'es2017',
+    // Match the CSS to those same browsers. Without this the minifier rewrites
+    // the four-position fallbacks back into `inset`, which the oldest browsers
+    // the game now supports do not understand.
+    cssTarget: 'chrome70',
     chunkSizeWarningLimit: 900,
     rollupOptions: {
       input: {

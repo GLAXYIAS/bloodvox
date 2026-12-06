@@ -11,6 +11,11 @@
          missing WebGL reports a message instead of an unexplained black page. */
       #boot {
         position: fixed;
+        /* Longhands first: browsers without `inset` still get a full-screen cover. */
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
         inset: 0;
         z-index: 9999;
         display: flex;
@@ -22,6 +27,8 @@
       }
       #boot[hidden] { display: none; }
       .boot-card {
+        width: 90vw;
+        max-width: 560px;
         width: min(560px, 90vw);
         padding: 26px 28px;
         border: 1px solid rgba(190, 60, 45, 0.32);
@@ -73,6 +80,10 @@
       }
       .boot-noscript {
         position: fixed;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
         inset: 0;
         z-index: 10000;
         display: flex;
@@ -865,8 +876,8 @@
         });
 
         // Fail fast with a readable message when the browser cannot render 3D.
-        // Three.js r169 needs WebGL 2 specifically; a WebGL 1 fallback would
-        // pass this check and then fail silently during renderer creation.
+        // WebGL 2 and WebGL 1 are both accepted: three.js renders on either,
+        // and main.js lightens the settings when only WebGL 1 is available.
         try {
           var probe = document.createElement('canvas');
           // Older graphics cards only provide WebGL 1. Three.js still renders
