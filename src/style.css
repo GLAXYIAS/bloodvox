@@ -614,6 +614,59 @@ h1 span {
   color: #6d675c;
 }
 
+/* ---------- graphics switch ---------- */
+/* The manual escape hatch for a blank picture: the player can change how the
+   game draws without knowing anything about graphics settings. */
+.graphics-choices {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.graphics-choices button {
+  margin: 0 0 0 6px;
+  padding: 9px 11px;
+  border: 1px solid rgba(190, 60, 45, 0.35);
+  background: #14100f;
+  color: #cfc6b8;
+  font: inherit;
+  font-size: 9px;
+  letter-spacing: 2px;
+  cursor: pointer;
+}
+
+.graphics-choices button:first-child {
+  margin-left: 0;
+}
+
+.graphics-choices button:hover {
+  background: #211714;
+  color: #f3ece0;
+}
+
+.graphics-choices button.active {
+  border-color: rgba(220, 80, 60, 0.85);
+  background: #2a1210;
+  color: #ffd9c4;
+}
+
+@media (max-width: 520px) {
+  .graphics-row {
+    flex-wrap: wrap;
+  }
+
+  .graphics-choices {
+    width: 100%;
+    justify-content: flex-start;
+    margin-top: 8px;
+  }
+
+  .graphics-choices button {
+    margin: 0 6px 0 0;
+  }
+}
+
 .switch {
   position: relative;
   width: 46px;

@@ -3,6 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Changed with every deploy. A tab left open across an update compares
+         this stamp with the published page and reloads itself once, so nobody
+         keeps playing a build whose bugs were already fixed. -->
+    <meta name="bloodvox-build" content="2026-12-06T23:20Z" />
     <title>BLOODVOX — voxel gore physics sandbox</title>
     <!-- Inline icon: no separate file and no favicon request for the browser to make. -->
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23060708'/%3E%3Ctext x='16' y='23' font-family='monospace' font-size='17' font-weight='bold' fill='%23c8342a' text-anchor='middle'%3EBV%3C/text%3E%3C/svg%3E" />
@@ -342,6 +346,18 @@
           </label>
         </div>
 
+        <div class="setting-row graphics-row">
+          <div class="setting-copy">
+            <b>GRAPHICS</b>
+            <span>Black picture or a very slow game? Pick SAFE. Still nothing? Pick COMPATIBILITY, which is made for the oldest graphics cards. The page reloads with the choice, and it is remembered.</span>
+          </div>
+          <div class="graphics-choices" role="group" aria-label="Graphics mode">
+            <button type="button" data-graphics="normal">NORMAL</button>
+            <button type="button" data-graphics="safe">SAFE</button>
+            <button type="button" data-graphics="compat">COMPAT</button>
+          </div>
+        </div>
+
         <p class="note">Sixteen service firearms, sixteen black-market variants and a full melee rack feed ten assignable slots. Buy attachments for equipped guns, attach them physically, and keep every purchase and configuration between sessions.<br />Sandbox arenas, endless waves and the new 1v1 BUILD BATTLE. Euphoria-style active ragdolls with procedural dismemberment, finite blood loss, ballistic drop and melee carving. The armour is real — aim for the face.</p>
         </div>
         <div class="overlay-actions">
@@ -555,6 +571,10 @@
         var started = false;
         var slowTimer = 0;
         var defaultCopy = 'BLOODVOX did not start. The browser reported the detail below. Reload with Ctrl+Shift+R (Cmd+Shift+R on Mac) to rule out a stale cached copy.';
+        var BUILD_ID = (function () {
+          var meta = document.querySelector('meta[name="bloodvox-build"]');
+          return meta ? meta.getAttribute('content') : 'dev';
+        })();
 
         function showFailure(message, title, copyText) {
           failed = true;
@@ -568,6 +588,77 @@
           copyDetails.hidden = false;
           resetData.hidden = false;
           safeModeBtn.hidden = false;
+        }
+
+        // Hooks the running game uses to report a graphics failure, show a
+        // short notice, or repair a dropped graphics context by reloading.
+        window.__bloodvoxFail = showFailure;
+        window.__bloodvoxContextLost = false;
+        var notice = null;
+        window.__bloodvoxNotice = function (title, text) {
+          if (!text) {
+            if (notice) { notice.parentNode.removeChild(notice); notice = null; }
+            return;
+          }
+          if (!notice) {
+            notice = document.createElement('div');
+            notice.id = 'bv-notice';
+            notice.setAttribute('role', 'status');
+            // Bottom of the screen: the top belongs to the title and the
+            // in-game stat panel, and this notice must not cover them.
+            notice.style.cssText = 'position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:10000;padding:10px 16px;border:1px solid rgba(200,52,42,.6);background:#12090a;color:#e9e3d8;font:11px/1.6 ui-monospace,Menlo,Consolas,monospace;letter-spacing:1.5px;text-align:center;max-width:80vw;';
+            document.body.appendChild(notice);
+          }
+          notice.textContent = title ? title + ' — ' + text : text;
+        };
+        var RECOVERY_KEY = 'bloodvox.autoReloads';
+        window.__bloodvoxRecover = function (reason) {
+          var reloads = 0;
+          try { reloads = Number(sessionStorage.getItem(RECOVERY_KEY) || '0') || 0; } catch (error) { reloads = 2; }
+          if (reloads >= 2) return false;
+          try { sessionStorage.setItem(RECOVERY_KEY, String(reloads + 1)); } catch (error) { /* ignore */ }
+          window.__bloodvoxLastRecovery = String(reason || 'graphics reset');
+          var params = new URLSearchParams(location.search);
+          params.set('v', String(Date.now()));
+          location.replace(location.pathname + '?' + params.toString());
+          return true;
+        };
+        window.__bloodvoxDiag = function () {
+          var display = window.__bloodvoxDisplay;
+          return {
+            build: BUILD_ID,
+            enteredAt: enteredAt,
+            drawCount: drawCount,
+            frames: window.__bloodvoxFrames || 0,
+            blankStreak: blankStreak,
+            stages: triedStages,
+            presented: display ? surfaceStats(display.canvas, display.canvas.width, display.canvas.height) : null,
+            webgl: display ? surfaceStats(display.glCanvas, display.glCanvas.width, display.glCanvas.height) : null
+          };
+        };
+
+        // GitHub Pages serves the page with a ten minute cache. A tab that was
+        // opened before an update can keep running an old build for a long
+        // time, which looks exactly like a bug that was already fixed. Compare
+        // the build stamp with the published page and reload once when they
+        // differ; the unique parameter makes the browser skip its cache.
+        function refreshStaleBuild() {
+          if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+          if (!window.fetch) return;
+          var reloads = 0;
+          try { reloads = Number(sessionStorage.getItem('bloodvox.buildReloads') || '0') || 0; } catch (error) { reloads = 2; }
+          if (reloads >= 2) return;
+          window.fetch(location.pathname + '?build=' + Date.now(), { cache: 'no-store' })
+            .then(function (response) { return response && response.ok ? response.text() : ''; })
+            .then(function (html) {
+              var found = /<meta[^>]+name=["']bloodvox-build["'][^>]+content=["']([^"']+)["']/i.exec(html || '');
+              if (!found || found[1] === BUILD_ID) return;
+              try { sessionStorage.setItem('bloodvox.buildReloads', String(reloads + 1)); } catch (error) { /* ignore */ }
+              var params = new URLSearchParams(location.search);
+              params.set('v', String(Date.now()));
+              location.replace(location.pathname + '?' + params.toString());
+            })
+            .catch(function () { /* offline: the local copy still plays */ });
         }
 
         // A black canvas with a working DOM HUD means the render loop stopped
@@ -585,11 +676,23 @@
           safeMode = modeParams.has('safe');
           compatMode = modeParams.has('compat');
         } catch (error) { safeMode = false; compatMode = false; }
+        // The game also honours a graphics mode picked from the menu and saved
+        // in the browser. The watchdog has to agree with it, or the first
+        // recovery step would reload into the mode that is already running.
+        if (!safeMode && !compatMode) {
+          try {
+            var storedGraphics = localStorage.getItem('bloodvox.graphics');
+            safeMode = storedGraphics === 'safe';
+            compatMode = storedGraphics === 'compat';
+          } catch (error) { /* storage may be blocked */ }
+        }
 
         function reloadInto(mode) {
           var params = new URLSearchParams(location.search);
           params.delete('safe');
           params.delete('compat');
+          params.delete('direct');
+          params.delete('blit');
           params.set(mode, '1');
           params.set('v', String(Date.now()));
           location.search = params.toString();
@@ -650,139 +753,238 @@
         var nativeRaf = window.requestAnimationFrame.bind(window);
         var lastFrameAt = performance.now();
         var enteredAt = 0;
-        var blackStreak = 0;
+        var lastCheckAt = 0;
+        var drawnAt = performance.now();
+        var lastDrawCount = -1;
+        var lastFramesSeen = -1;
+        var blankStreak = 0;
         var blackDone = false;
+        var stagesCleared = false;
+        var triedStages = {};
+        var stageKeys = {
+          safe: 'bloodvox.stageSafe',
+          compat: 'bloodvox.stageCompat',
+          direct: 'bloodvox.stageDirect'
+        };
 
+        function stageTried(name) {
+          if (triedStages[name]) return true;
+          try { return sessionStorage.getItem(stageKeys[name]) === '1'; } catch (error) { return true; }
+        }
+        function markStageTried(name) {
+          triedStages[name] = true;
+          try { sessionStorage.setItem(stageKeys[name], '1'); } catch (error) { /* ignore */ }
+        }
+        function clearStages() {
+          triedStages = {};
+          for (var key in stageKeys) {
+            try { sessionStorage.removeItem(stageKeys[key]); } catch (error) { /* ignore */ }
+          }
+        }
+        function reloadWith(changes) {
+          var params = new URLSearchParams(location.search);
+          params.delete('safe');
+          params.delete('compat');
+          params.delete('direct');
+          params.delete('blit');
+          if (changes.safe) params.set('safe', '1');
+          if (changes.compat) params.set('compat', '1');
+          if (changes.direct) params.set('direct', '1');
+          params.set('v', String(Date.now()));
+          location.search = params.toString();
+        }
+
+        // A small, downscaled copy of a canvas is enough to tell a drawn scene
+        // from an empty one, and reading it back costs almost nothing.
+        var sampler = document.createElement('canvas');
+        sampler.width = 160;
+        sampler.height = 90;
+        var samplerCtx = sampler.getContext('2d', { willReadFrequently: true });
+        function surfaceStats(source, w, h) {
+          if (!source || !w || !h || !samplerCtx) return null;
+          try {
+            samplerCtx.clearRect(0, 0, sampler.width, sampler.height);
+            samplerCtx.drawImage(source, 0, 0, w, h, 0, 0, sampler.width, sampler.height);
+            var data = samplerCtx.getImageData(0, 0, sampler.width, sampler.height).data;
+            var count = sampler.width * sampler.height;
+            var sum = 0;
+            var i;
+            for (i = 0; i < data.length; i += 4) sum += (data[i] + data[i + 1] + data[i + 2]) / 3;
+            var mean = sum / count;
+            var varied = 0;
+            for (i = 0; i < data.length; i += 4) {
+              var value = (data[i] + data[i + 1] + data[i + 2]) / 3;
+              if (value > mean + 9 || value < mean - 9) varied++;
+            }
+            return { mean: mean, varied: varied / count };
+          } catch (error) {
+            return null;
+          }
+        }
+        // A blank picture means no structure at all: a cleared buffer, a canvas
+        // the browser refused to present, or a driver returning a flat colour.
+        // Darkness alone is not a failure — the game is set at night, and
+        // looking up at the sky is legitimately almost black. The weapon and the
+        // skyline keep the contrast far above this threshold in a real frame.
+        function frameIsBlank(stats) {
+          if (!stats) return true;
+          return stats.varied < 0.008;
+        }
+        function gpuReport() {
+          var display = window.__bloodvoxDisplay;
+          var gl = gameGl || (display && display.glCanvas ? display.glCanvas.getContext('webgl') : null);
+          var report = { renderer: 'unavailable', vendor: 'unavailable', version: 'unavailable' };
+          if (!gl) return report;
+          var info = null;
+          try { info = gl.getExtension('WEBGL_debug_renderer_info'); } catch (error) { info = null; }
+          try {
+            report.renderer = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+            report.vendor = info ? gl.getParameter(info.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR);
+            report.version = gl.getParameter(gl.VERSION);
+          } catch (error) { /* report what we can */ }
+          return report;
+        }
+
+        // Runs about once a second for as long as a game is on screen. The old
+        // check gave up fifteen seconds after entering, which misses a GPU that
+        // fails later and a tab that was hidden at the wrong moment.
         function checkFrames() {
           if (blackDone || failed || !enteredAt) return;
           if (document.visibilityState !== 'visible') return;
-          var elapsed = performance.now() - enteredAt;
-          if (elapsed < 2500 || elapsed > 15000) return;
-          if (drawCount > 0) {
-            if (drawCount === lastDrawCount) return;
+          var overlayNow = document.getElementById('overlay');
+          if (!overlayNow || !overlayNow.classList.contains('hidden')) return;
+          var now = performance.now();
+          if (now - enteredAt < 2500 || now - lastCheckAt < 1100) return;
+          lastCheckAt = now;
+
+          var framesSeen = window.__bloodvoxFrames || 0;
+          if (drawCount !== lastDrawCount || framesSeen !== lastFramesSeen) {
             lastDrawCount = drawCount;
+            lastFramesSeen = framesSeen;
+            drawnAt = now;
           }
-          var display = window.__bloodvoxDisplay;
-          if (!display && !gameGl) return;
-          if (display && !display.ctx) return;
-          var w;
-          var h;
-          var pixels;
-          if (display) {
-            // The visible 2D canvas is exactly what the browser is compositing,
-            // so this detects a black presentation even when the offscreen
-            // WebGL buffer contains a correct frame.
-            w = display.canvas.width;
-            h = display.canvas.height;
-            if (!w || !h) {
-              blackDone = true;
-              showFailure('The game canvas is ' + w + 'x' + h + '.', 'GRAPHICS FAILURE', 'The renderer has no drawable surface, so the scene cannot appear.');
-              return;
-            }
-            try {
-              var sampler = document.createElement('canvas');
-              sampler.width = w;
-              sampler.height = h;
-              var samplerCtx = sampler.getContext('2d');
-              samplerCtx.drawImage(display.canvas, 0, 0);
-              pixels = samplerCtx.getImageData(0, 0, w, h).data;
-            } catch (error) {
-              blackDone = true;
-              showFailure('Reading the presented frame failed:\n' + (error && error.message ? error.message : error), 'GRAPHICS READBACK FAILED', 'The browser refused to read back the presented canvas, so the black-frame check could not run. If the scene is visible, ignore this panel; otherwise try another browser.');
-              return;
-            }
-          } else {
-            if (gameGl.isContextLost()) return;
-            w = gameGl.drawingBufferWidth;
-            h = gameGl.drawingBufferHeight;
-            if (!w || !h) {
-              blackDone = true;
-              showFailure('The WebGL drawing buffer is ' + w + 'x' + h + '.', 'GRAPHICS FAILURE', 'The renderer has no drawable surface, so the scene cannot appear.');
-              return;
-            }
-            var previousBinding = null;
-            try {
-              previousBinding = gameGl.getParameter(gameGl.FRAMEBUFFER_BINDING);
-              gameGl.bindFramebuffer(gameGl.FRAMEBUFFER, null);
-              pixels = new Uint8Array(w * h * 4);
-              gameGl.readPixels(0, 0, w, h, gameGl.RGBA, gameGl.UNSIGNED_BYTE, pixels);
-            } catch (error) {
-              blackDone = true;
-              showFailure('Reading the rendered frame failed:\n' + (error && error.message ? error.message : error), 'GRAPHICS READBACK FAILED', 'The browser refused to read back the rendered canvas, so the black-frame check could not run. If the scene is visible, ignore this panel; otherwise try another browser.');
-              return;
-            } finally {
-              try {
-                if (previousBinding !== null) gameGl.bindFramebuffer(gameGl.FRAMEBUFFER, previousBinding);
-              } catch (error) { /* ignore */ }
-            }
-          }
-          // A few bright pixels (the weapon, stars or a HUD-like overlay) do
-          // not mean the world rendered. Treat a frame as black when almost
-          // all of the canvas is near-black; the scene clear colour alone is
-          // rgb(32, 42, 53), so a working frame is far above this coverage.
-          var bright = 0;
-          var total = w * h;
-          for (var i = 0; i < pixels.length; i += 4) {
-            if (pixels[i] > 12 || pixels[i + 1] > 12 || pixels[i + 2] > 12) bright++;
-          }
-          if (bright / total > 0.1) {
-            // A real frame is on screen. Clear the one-shot fallback guards so
-            // a later graphics failure can walk the ladder again.
-            try { sessionStorage.removeItem('bloodvox.safeAuto'); } catch (error) { /* ignore */ }
-            try { sessionStorage.removeItem('bloodvox.compatAuto'); } catch (error) { /* ignore */ }
+          var looping = now - lastFrameAt < 2500;
+          if (!window.__bloodvoxContextLost && looping && now - drawnAt > 6000) {
             blackDone = true;
+            var stallGl = window.__bloodvoxDisplay && window.__bloodvoxDisplay.glCanvas;
+            showFailure(
+              'The page kept animating for ' + Math.round((now - drawnAt) / 1000) + ' seconds without a single frame.\nDrawing buffer: ' + (stallGl ? stallGl.width + 'x' + stallGl.height : 'none') + '\nGPU: ' + gpuReport().renderer,
+              'RENDER LOOP STALLED',
+              'The game is running but the graphics card stopped receiving frames. Reload; if this happens again the details below identify the graphics stack.'
+            );
             return;
           }
-          blackStreak++;
-          if (blackStreak < 3) return;
+
+          var display = window.__bloodvoxDisplay;
+          // Direct drawing has no presented copy to read. The game samples its
+          // own drawing buffer right after rendering and publishes the result,
+          // which is the only moment that buffer is guaranteed to be readable.
+          if (!display || !display.ctx) {
+            var visual = window.__bloodvoxVisual;
+            if (!visual || !visual.stats || now - visual.at > 4000) return;
+            if (!frameIsBlank(visual.stats)) {
+              blankStreak = 0;
+              if (!stagesCleared) {
+                stagesCleared = true;
+                clearStages();
+              }
+              return;
+            }
+            blankStreak++;
+            if (blankStreak < 4) return;
+            blackDone = true;
+            var directGpu = gpuReport();
+            showFailure(
+              'The game is drawing straight to the screen and the finished frame is blank.\n' +
+              'Frame: mean brightness ' + visual.stats.mean.toFixed(1) + ', contrast ' + (visual.stats.varied * 100).toFixed(1) + '%\n' +
+              'GPU: ' + directGpu.renderer + '\n' +
+              'Vendor: ' + directGpu.vendor + '\n' +
+              'WebGL: ' + directGpu.version + '\n' +
+              'Pixel ratio: ' + (window.devicePixelRatio || 1) + '\n' +
+              'Draw calls: ' + drawCount + '\n' +
+              'Safe graphics: ' + (safeMode ? 'on' : 'off') + '\n' +
+              'Compatibility graphics: ' + (compatMode ? 'on' : 'off') + '\n' +
+              'Build: ' + BUILD_ID + '\n' +
+              'Browser: ' + navigator.userAgent,
+              'BLANK PICTURE DETECTED',
+              'The graphics card accepts the game but returns a blank picture even when it draws straight to the screen. This is a browser or graphics driver problem, not something you did. Update the browser and the graphics driver, or turn off "Use graphics acceleration" in the browser settings and reload. The details below identify the graphics stack.'
+            );
+            return;
+          }
+          if (!display.canvas.width || !display.canvas.height) {
+            blackDone = true;
+            showFailure('The game canvas is ' + display.canvas.width + 'x' + display.canvas.height + '.', 'GRAPHICS FAILURE', 'The renderer has no drawable surface, so the scene cannot appear. Reload; if it stays this way the browser is not giving the page any room to draw.');
+            return;
+          }
+          var view = surfaceStats(display.canvas, display.canvas.width, display.canvas.height);
+          if (view === null) return;
+          if (!frameIsBlank(view)) {
+            blankStreak = 0;
+            // Clear the one-shot recovery guards once a real frame is on
+            // screen, so a later graphics failure can walk the ladder again.
+            if (!stagesCleared) {
+              stagesCleared = true;
+              clearStages();
+            }
+            return;
+          }
+          blankStreak++;
+          if (blankStreak < 4) return;
           blackDone = true;
-          var reportGl = gameGl || (display && display.glCanvas ? display.glCanvas.getContext('webgl2') : null);
-          var debug = reportGl ? reportGl.getExtension('WEBGL_debug_renderer_info') : null;
-          var gpu = reportGl ? (debug ? reportGl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : reportGl.getParameter(reportGl.RENDERER)) : 'unavailable';
-          var vendor = reportGl ? (debug ? reportGl.getParameter(debug.UNMASKED_VENDOR_WEBGL) : reportGl.getParameter(reportGl.VENDOR)) : 'unavailable';
+
+          var gpu = gpuReport();
+          var glView = surfaceStats(display.glCanvas, display.glCanvas.width, display.glCanvas.height);
           var report =
-            'The game is running but the canvas is returning black frames.\n' +
-            'GPU: ' + gpu + '\n' +
-            'Vendor: ' + vendor + '\n' +
-            'WebGL: ' + (reportGl ? reportGl.getParameter(reportGl.VERSION) : 'unavailable') + '\n' +
-            'Drawing buffer: ' + w + 'x' + h + '\n' +
-            'Canvas CSS: ' + gameCanvas.clientWidth + 'x' + gameCanvas.clientHeight + '\n' +
-            'Device pixel ratio: ' + (window.devicePixelRatio || 1) + '\n' +
-            'Draw calls this session: ' + drawCount + '\n' +
+            'The game is on screen but the picture is blank.\n' +
+            'Presented frame: mean brightness ' + view.mean.toFixed(1) + ', contrast ' + (view.varied * 100).toFixed(1) + '%\n' +
+            'WebGL frame: ' + (glView ? 'mean ' + glView.mean.toFixed(1) + ', contrast ' + (glView.varied * 100).toFixed(1) + '%' : 'not readable') + '\n' +
+            'GPU: ' + gpu.renderer + '\n' +
+            'Vendor: ' + gpu.vendor + '\n' +
+            'WebGL: ' + gpu.version + '\n' +
+            'Drawing buffer: ' + (display.glCanvas.width || 0) + 'x' + (display.glCanvas.height || 0) + '\n' +
+            'Canvas on screen: ' + display.canvas.width + 'x' + display.canvas.height + '\n' +
+            'Pixel ratio: ' + (window.devicePixelRatio || 1) + '\n' +
+            'Draw calls: ' + drawCount + '\n' +
             'Safe graphics: ' + (safeMode ? 'on' : 'off') + '\n' +
             'Compatibility graphics: ' + (compatMode ? 'on' : 'off') + '\n' +
+            'Build: ' + BUILD_ID + '\n' +
             'Browser: ' + navigator.userAgent;
-          // Staged fallback, one attempt per stage per tab: safe graphics, then
-          // compatibility graphics, then a readable report. Each stage changes
-          // how the WebGL context is created, not only how much it draws.
-          var triedSafe = true;
-          var triedCompat = true;
-          try { triedSafe = sessionStorage.getItem('bloodvox.safeAuto') === '1'; } catch (error) { triedSafe = true; }
-          try { triedCompat = sessionStorage.getItem('bloodvox.compatAuto') === '1'; } catch (error) { triedCompat = true; }
-          if (!safeMode && !compatMode && !triedSafe) {
-            try { sessionStorage.setItem('bloodvox.safeAuto', '1'); } catch (error) { /* ignore */ }
-            showFailure(
-              report,
-              'BLACK FRAME — TRYING SAFE GRAPHICS',
-              'The canvas returned black frames. Reloading once with the default GPU, no shadows, medium shader precision and a smaller drawing buffer. If this screen appears again, the next stage is compatibility graphics.'
-            );
-            setTimeout(function () { reloadInto('safe'); }, 1000);
+
+          // Staged recovery, one attempt per stage per tab. The first two change
+          // how the WebGL context is created; the last changes how the finished
+          // frame gets onto the screen.
+          //
+          // When the scene itself is fine but the picture on screen is blank,
+          // the copy is the problem, so change that first instead of spending two
+          // reloads on graphics settings that are already working.
+          if (!frameIsBlank(glView) && !stageTried('direct')) {
+            markStageTried('direct');
+            showFailure(report, 'BLANK PICTURE — TRYING DIRECT PICTURE', 'The scene is being drawn correctly, so copying it to the screen is what fails. Reloading with direct drawing.');
+            setTimeout(function () { reloadWith({ safe: safeMode, compat: compatMode, direct: true }); }, 1200);
             return;
           }
-          if (!compatMode && !triedCompat) {
-            try { sessionStorage.setItem('bloodvox.compatAuto', '1'); } catch (error) { /* ignore */ }
-            showFailure(
-              report,
-              'BLACK FRAME — TRYING COMPATIBILITY GRAPHICS',
-              'Safe graphics also returned black frames. Reloading with compatibility graphics: low-power GPU, readable drawing buffer, no tone mapping, no sRGB conversion, no fog and half resolution.'
-            );
-            setTimeout(function () { reloadInto('compat'); }, 1000);
+          if (!safeMode && !compatMode && !stageTried('safe')) {
+            markStageTried('safe');
+            showFailure(report, 'BLANK PICTURE — TRYING SAFE GRAPHICS', 'The game is running but nothing is being drawn. Reloading once with the safest settings: no shadows, lower shader precision and a smaller picture. If it is still blank, the next step is compatibility graphics.');
+            setTimeout(function () { reloadWith({ safe: true }); }, 1200);
+            return;
+          }
+          if (!compatMode && !stageTried('compat')) {
+            markStageTried('compat');
+            showFailure(report, 'BLANK PICTURE — TRYING COMPATIBILITY GRAPHICS', 'Reloading with compatibility graphics: the low-power GPU, no tone mapping, no fog, no colour conversion and half resolution.');
+            setTimeout(function () { reloadWith({ compat: true }); }, 1200);
+            return;
+          }
+          if (!stageTried('direct')) {
+            markStageTried('direct');
+            showFailure(report, 'BLANK PICTURE — TRYING DIRECT PICTURE', 'The last step draws straight to the screen instead of copying each finished frame. This fixes computers whose browser refuses to show a copied picture.');
+            setTimeout(function () { reloadWith({ safe: safeMode, compat: compatMode, direct: true }); }, 1200);
             return;
           }
           showFailure(
             report,
-            'BLACK FRAME DETECTED',
-            'The browser and GPU are accepting the game but returning a black canvas even with compatibility graphics. The details below identify the graphics stack; updating the browser or GPU driver, or trying another browser, usually fixes this.'
+            'BLANK PICTURE DETECTED',
+            'The graphics card accepts the game but returns a blank picture even with the lightest settings. This is a browser or graphics driver problem, not something you did. Update the browser and the graphics driver, or turn off "Use graphics acceleration" in the browser settings and reload. The details below identify the graphics stack.'
           );
         }
 
@@ -795,29 +997,31 @@
               showFailure('Render loop error:\n' + (error && error.stack ? error.stack : error), 'RENDER LOOP ERROR', 'The game stopped drawing because an animation-frame error was thrown. The stack below identifies it.');
             }
             lastFrameAt = performance.now();
-            checkFrames();
           });
         };
+
+        // The check runs on a timer, not on animation frames, so it still runs
+        // when the picture itself has stopped being drawn.
+        setInterval(checkFrames, 900);
 
         try {
           var overlay = document.getElementById('overlay');
           new MutationObserver(function () {
-            if (!enteredAt && overlay.classList.contains('hidden')) enteredAt = performance.now();
+            if (overlay.classList.contains('hidden')) {
+              // A new game gets its own warm-up grace: a slow machine can still
+              // be rebuilding the scene a few seconds after the menu closes.
+              enteredAt = performance.now();
+              blankStreak = 0;
+            } else {
+              enteredAt = 0;
+              blankStreak = 0;
+            }
           }).observe(overlay, { attributes: true, attributeFilter: ['class'] });
         } catch (error) { /* diagnostics must never block rendering */ }
 
         document.addEventListener('visibilitychange', function () {
           if (document.visibilityState === 'visible') lastFrameAt = performance.now();
         });
-
-        setInterval(function () {
-          if (blackDone || failed || !enteredAt) return;
-          if (document.visibilityState !== 'visible') return;
-          if (performance.now() - lastFrameAt > 5000) {
-            blackDone = true;
-            showFailure('The game has not rendered a frame for more than 5 seconds. The render loop appears to have stopped.', 'RENDER LOOP STALLED', 'The game stopped drawing without throwing an error. Reload; if it happens again, send the details below.');
-          }
-        }, 1000);
 
         window.addEventListener('error', function (event) {
           if (started || failed) return;
@@ -926,10 +1130,25 @@
           state.textContent = 'LOADING';
           state.className = 'boot-state';
           boot.hidden = true;
+          setTimeout(refreshStaleBuild, 1200);
+          // Direct drawing has no separate picture to inspect, so the page
+          // cannot tell whether the browser is showing it. Always leave the
+          // player a way out if the screen stays black in this mode.
+          try {
+            var graphicsInfo = window.__bloodvoxGraphics || {};
+            if (graphicsInfo.direct) {
+              window.__bloodvoxNotice('DIRECT PICTURE MODE', 'if the screen is still black, press ESC and choose SAFE under GRAPHICS');
+              setTimeout(function () { window.__bloodvoxNotice(null, null); }, 12000);
+            }
+          } catch (error) { /* storage may be blocked */ }
         });
 
         // Losing the context leaves a running game drawing nothing but black.
         gameCanvas.addEventListener('webglcontextlost', function (event) {
+          // The game itself listens on whichever canvas owns the WebGL context
+          // and handles recovery, including a reload. Only report when it is not
+          // there to do that.
+          if (window.__bloodvoxHandlesContext) return;
           event.preventDefault();
           started = true;
           showFailure('The graphics context was lost, so the scene can no longer render. Reload to rebuild it.', 'GRAPHICS CONTEXT LOST', 'The GPU dropped the WebGL context. Reload to rebuild it; if it keeps happening, close other GPU-heavy tabs or try another browser.');

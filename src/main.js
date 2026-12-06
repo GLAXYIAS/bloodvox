@@ -38,8 +38,23 @@ const LAB_MODE = PARAMS.has('lab');
 // Safe mode drops shadows, precision and resolution. Compatibility mode is the
 // last stop: it keeps the drawing buffer readable, skips tone mapping and sRGB
 // conversion, disables fog and renders at half resolution.
-const SAFE_MODE = PARAMS.has('safe');
-const COMPAT_MODE = PARAMS.has('compat');
+// The mode can come from the address (the automatic blank-picture fallback and
+// the support links use that) or from the GRAPHICS buttons in the menu, which
+// remember the choice so a machine that needs light graphics stays on them.
+const GRAPHICS_STORAGE_KEY = 'bloodvox.graphics';
+function storedGraphicsMode() {
+  try {
+    const value = localStorage.getItem(GRAPHICS_STORAGE_KEY);
+    return value === 'safe' || value === 'compat' ? value : 'normal';
+  } catch (error) {
+    // Private windows and blocked storage throw on access.
+    return 'normal';
+  }
+}
+const URL_GRAPHICS_MODE = PARAMS.has('compat') ? 'compat' : PARAMS.has('safe') ? 'safe' : null;
+const GRAPHICS_MODE = URL_GRAPHICS_MODE || storedGraphicsMode();
+const SAFE_MODE = GRAPHICS_MODE !== 'normal';
+const COMPAT_MODE = GRAPHICS_MODE === 'compat';
 const LOW_MODE = SAFE_MODE || COMPAT_MODE;
 
 // ---------------------------------------------------------------- renderer
@@ -51,6 +66,7 @@ const gameCanvas = document.getElementById('game');
 // in every browser that supports canvas at all. ?direct=1 opts back into drawing
 // straight to the visible WebGL canvas for maximum speed.
 let DIRECT_MODE = PARAMS.has('direct');
+if (PARAMS.has('blit')) DIRECT_MODE = false;
 let canvas = gameCanvas;
 let displayCtx = null;
 if (!DIRECT_MODE) {
@@ -71,7 +87,9 @@ const renderer = new THREE.WebGLRenderer({
   alpha: false,
   powerPreference: COMPAT_MODE ? 'low-power' : 'default',
   precision: LOW_MODE ? 'mediump' : 'highp',
-  preserveDrawingBuffer: !DIRECT_MODE || COMPAT_MODE,
+  // Keeping the finished frame readable lets the game verify what it drew (the
+  // blank-picture check) and is required for copying it into the visible canvas.
+  preserveDrawingBuffer: true,
   failIfMajorPerformanceCaveat: false,
 });
 renderer.setPixelRatio(1);
@@ -88,6 +106,62 @@ renderer.toneMappingExposure = 1.6;
 if (COMPAT_MODE) document.body.classList.add('compat');
 try { window.__bloodvoxAttachGL?.(renderer.getContext()); } catch (error) { /* diagnostics only */ }
 window.__bloodvoxDisplay = displayCtx ? { canvas: gameCanvas, ctx: displayCtx, glCanvas: canvas } : null;
+// The page's startup script reports failures in a card with a COPY button.
+// Taking over the context-loss case here keeps a dropped context from leaving
+// nothing but a black canvas behind.
+window.__bloodvoxHandlesContext = true;
+
+function reportRuntimeFailure(message, title, copyText) {
+  try {
+    window.__bloodvoxFail?.(message, title, copyText);
+  } catch (error) { /* reporting must never block the game */ }
+}
+
+// A WebGL context can be dropped by the driver at any time: a GPU reset, a
+// laptop switching between two graphics chips, sleep and resume, or the browser
+// reclaiming memory. The canvas then stays blank while the DOM HUD keeps
+// updating, which is exactly what a black screen with a working HUD is. Ask for
+// the context back, and if it does not return, reload once so the game repairs
+// itself instead of sitting on a dead picture.
+let contextLost = false;
+let contextLostTimer = 0;
+function showGraphicsNotice(title, text) {
+  try { window.__bloodvoxNotice?.(title, text); } catch (error) { /* diagnostics only */ }
+}
+function describeRenderer() {
+  try {
+    const gl = renderer.getContext();
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+  } catch (error) {
+    return 'unavailable';
+  }
+}
+canvas.addEventListener('webglcontextlost', (event) => {
+  event.preventDefault();
+  contextLost = true;
+  window.__bloodvoxContextLost = true;
+  showGraphicsNotice('GRAPHICS RESTARTED', 'the graphics driver dropped the picture · reconnecting');
+  clearTimeout(contextLostTimer);
+  contextLostTimer = window.setTimeout(() => {
+    if (!contextLost) return;
+    let reloading = false;
+    try { reloading = !!window.__bloodvoxRecover?.('the graphics driver reset'); } catch (error) { reloading = false; }
+    if (reloading) return;
+    reportRuntimeFailure(
+      'The WebGL context was lost and the browser did not restore it.\nGPU: ' + describeRenderer(),
+      'GRAPHICS STOPPED',
+      'The graphics card stopped accepting work. Reload the page. If it keeps happening, close other GPU-heavy tabs, update the browser and the graphics driver, or turn off hardware acceleration in the browser settings.',
+    );
+  }, 4000);
+});
+canvas.addEventListener('webglcontextrestored', () => {
+  contextLost = false;
+  window.__bloodvoxContextLost = false;
+  clearTimeout(contextLostTimer);
+  showGraphicsNotice(null, null);
+  resize();
+});
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x202a35);
@@ -132,6 +206,34 @@ scene.add(rim);
 const fill = new THREE.PointLight(0xffc38f, 58, 50, 2);
 fill.position.set(0, 7, 2);
 scene.add(fill);
+
+// Chrome and Edge silently fall back to a software rasteriser when the graphics
+// card is blocked or hardware acceleration is off. A software context can take
+// seconds per frame, so recognise it and use the light settings from the start
+// instead of pretending the machine has a graphics card.
+function isSoftwareRenderer(gl) {
+  try {
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '');
+    return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);
+  } catch (error) {
+    return false;
+  }
+}
+const SOFTWARE_GL = isSoftwareRenderer(renderer.getContext());
+if (SOFTWARE_GL) {
+  RES_SCALE = Math.min(RES_SCALE, 0.5);
+  renderer.shadowMap.enabled = false;
+  sun.castShadow = false;
+  renderer.toneMapping = THREE.NoToneMapping;
+  scene.fog = null;
+}
+window.__bloodvoxGraphics = {
+  mode: GRAPHICS_MODE,
+  direct: DIRECT_MODE,
+  webgl1: renderer.capabilities.isWebGL2 === false,
+  software: SOFTWARE_GL,
+};
 
 // ---------------------------------------------------------------- systems
 const world = new World(scene, 'pit');
@@ -515,6 +617,35 @@ Object.assign(ui, {
   rematch: document.getElementById('rematch'),
   resultMenu: document.getElementById('result-menu'),
 });
+
+// ------------------------------------------------------------- graphics menu
+// A blank or very slow picture with a working HUD is almost always the browser
+// refusing one graphics setting. These buttons let the player switch the
+// renderer from the menu without knowing what WebGL is; the choice is stored so
+// it survives reloads.
+const graphicsButtons = [...document.querySelectorAll('[data-graphics]')];
+function refreshGraphicsButtons() {
+  for (const button of graphicsButtons) {
+    button.classList.toggle('active', button.dataset.graphics === GRAPHICS_MODE);
+  }
+}
+for (const button of graphicsButtons) {
+  button.addEventListener('click', () => {
+    const mode = button.dataset.graphics === 'compat' ? 'compat' : button.dataset.graphics === 'safe' ? 'safe' : 'normal';
+    try { localStorage.setItem(GRAPHICS_STORAGE_KEY, mode); } catch (error) { /* storage may be blocked */ }
+    const params = new URLSearchParams(location.search);
+    params.delete('safe');
+    params.delete('compat');
+    params.delete('direct');
+    params.delete('blit');
+    if (mode !== 'normal') params.set(mode, '1');
+    // The unique parameter makes the browser fetch the page again instead of
+    // reusing a cached copy of the old settings.
+    params.set('v', String(Date.now()));
+    location.search = params.toString();
+  });
+}
+refreshGraphicsButtons();
 
 // The 100-bot controller shares the live player, prop raycaster and voxel
 // world. It is constructed here because its HUD/canvas nodes live in the DOM.
@@ -2387,6 +2518,37 @@ resize();
 // ---------------------------------------------------------------- loop
 let last = performance.now();
 let statsTimer = 0;
+let frameCount = 0;
+
+// The page's blank-picture check needs to know whether the game actually drew
+// something. When the frame is copied into a 2D canvas that is easy, but direct
+// drawing has no second canvas to read: sample the drawing buffer immediately
+// after rendering, which is the only moment it is guaranteed to hold the frame.
+const visualProbe = document.createElement('canvas');
+visualProbe.width = 160;
+visualProbe.height = 90;
+const visualProbeCtx = visualProbe.getContext('2d', { willReadFrequently: true });
+let visualProbeAt = 0;
+function sampleFrameStats(source) {
+  if (!visualProbeCtx || !source || !source.width || !source.height) return null;
+  try {
+    visualProbeCtx.clearRect(0, 0, visualProbe.width, visualProbe.height);
+    visualProbeCtx.drawImage(source, 0, 0, source.width, source.height, 0, 0, visualProbe.width, visualProbe.height);
+    const data = visualProbeCtx.getImageData(0, 0, visualProbe.width, visualProbe.height).data;
+    const count = visualProbe.width * visualProbe.height;
+    let sum = 0;
+    for (let i = 0; i < data.length; i += 4) sum += (data[i] + data[i + 1] + data[i + 2]) / 3;
+    const mean = sum / count;
+    let varied = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      const value = (data[i] + data[i + 1] + data[i + 2]) / 3;
+      if (value > mean + 9 || value < mean - 9) varied += 1;
+    }
+    return { mean, varied: varied / count };
+  } catch (error) {
+    return null;
+  }
+}
 
 function frame(now) {
   const raw = (now - last) / 1000;
@@ -2463,11 +2625,21 @@ function frame(now) {
       gameCanvas.height = canvas.height;
     }
     displayCtx.drawImage(canvas, 0, 0, gameCanvas.width, gameCanvas.height);
+  } else {
+    const probeNow = performance.now();
+    if (probeNow - visualProbeAt > 1200) {
+      visualProbeAt = probeNow;
+      window.__bloodvoxVisual = { at: probeNow, stats: sampleFrameStats(canvas) };
+    }
   }
   if (warming && running) {
     warmFrames += 1;
     if (warmFrames >= 2) finishWarmup();
   }
+  // The page's blank-picture check counts finished frames, so a renderer that
+  // stops drawing can be told apart from one that is drawing something dark.
+  frameCount += 1;
+  window.__bloodvoxFrames = frameCount;
   requestAnimationFrame(frame);
 }
 
