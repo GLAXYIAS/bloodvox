@@ -33,6 +33,14 @@ jobs:
       - name: Build production site
         run: npm run build
 
+      # One HTML file with everything inlined, so the game also runs from a
+      # double-click with no server and no network. Published next to the site
+      # so it can be downloaded from any browser.
+      - name: Build the single-file offline copy
+        run: |
+          npm run build:standalone
+          cp bloodvox-standalone.html dist/bloodvox-standalone.html
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
