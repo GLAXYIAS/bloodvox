@@ -1,0 +1,27 @@
+name: Apply update
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Apply the update
+        run: |
+          set -euo pipefail
+          git config user.name "GLAXYIAS"
+          git config user.email "GLAXYIAS@users.noreply.github.com"
+          git apply --index --unidiff-zero --whitespace=nowarn update.patch
+          git rm -q .github/workflows/apply-update.yml update.patch
+          git commit -m "Load the game entirely from local files" -m "Build with relative asset paths so the game also starts from a subfolder on GitHub Pages, add a single-file offline build, and show clear startup messages when the game code does not start." -m "🤖 Generated with Codebuff" -m "Co-Authored-By: Codebuff <noreply@codebuff.com>"
+          git push origin HEAD:main
