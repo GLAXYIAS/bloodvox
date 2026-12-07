@@ -15,6 +15,6 @@ jobs:
         run: |
           gzip -dc update.patch.gz.b64 > update.patch
           git apply --index update.patch
-          git rm -f apply-update.yml update.patch.gz.b64
+          git rm -f --ignore-unmatch apply-update.yml .github/workflows/apply-update.yml update.patch.gz.b64
           git -c user.name="GLAXYAS" -c user.email="galaxyytgaming@gmail.com" commit -m "Keep pixel mode on once it fixes the picture"
           git push origin HEAD:main
