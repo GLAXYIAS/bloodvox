@@ -6,7 +6,7 @@
     <!-- Changed with every deploy. A tab left open across an update compares
          this stamp with the published page and reloads itself once, so nobody
          keeps playing a build whose bugs were already fixed. -->
-    <meta name="bloodvox-build" content="2026-12-07T00:00Z" />
+    <meta name="bloodvox-build" content="2026-12-07T00:12Z" />
     <title>BLOODVOX — voxel gore physics sandbox</title>
     <!-- Inline icon: no separate file and no favicon request for the browser to make. -->
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23060708'/%3E%3Ctext x='16' y='23' font-family='monospace' font-size='17' font-weight='bold' fill='%23c8342a' text-anchor='middle'%3EBV%3C/text%3E%3C/svg%3E" />
@@ -610,6 +610,9 @@
           safeModeBtn.hidden = false;
           directModeBtn.hidden = directInUse();
           pixelModeBtn.hidden = pixelInUse();
+          // BACK belongs to the report card only. A real failure must never
+          // offer a way to close the explanation and leave a black game behind.
+          closeBtn.hidden = true;
         }
 
         // Direct drawing bypasses the step a broken compositor blacks out, so
@@ -693,6 +696,10 @@
           var presented = display ? surfaceStats(display.canvas, display.canvas.width, display.canvas.height) : null;
           var buffer = readBufferStats();
           var info = window.__bloodvoxGraphics || {};
+          // In pixel mode the game reads the frame back itself, so that copy is
+          // the real graphics card frame. The screen buffer holds nothing then.
+          var pixelView = info.pixel && window.__bloodvoxVisual ? window.__bloodvoxVisual.stats : null;
+          var cardView = pixelView || buffer;
           var sized = display && display.glCanvas ? display.glCanvas : gameGl && gameGl.canvas;
           var report =
             'The graphics report was asked for from the menu.\n' +
@@ -701,7 +708,7 @@
             'Pixel read-back: ' + (info.pixelTarget ? 'texture (second way)' : 'screen buffer') + '\n' +
             'Direct picture: ' + (info.direct ? 'on' : 'off') + '\n' +
             'Presented frame: ' + (presented ? 'mean brightness ' + presented.mean.toFixed(1) + ', contrast ' + (presented.varied * 100).toFixed(1) + '%' : 'not readable') + '\n' +
-            'Graphics card frame: ' + (buffer ? 'mean brightness ' + buffer.mean.toFixed(1) + ', contrast ' + (buffer.varied * 100).toFixed(1) + '%' : 'not readable') + '\n' +
+            'Graphics card frame: ' + (cardView ? 'mean brightness ' + cardView.mean.toFixed(1) + ', contrast ' + (cardView.varied * 100).toFixed(1) + '%' + (pixelView ? ' (read back for the picture)' : '') : 'not readable') + '\n' +
             'GPU: ' + gpu.renderer + '\n' +
             'Vendor: ' + gpu.vendor + '\n' +
             'WebGL: ' + gpu.version + '\n' +
@@ -942,7 +949,8 @@
         // almost nothing. The lower squares include the weapon and the ground,
         // so a real view always has contrast even when the sky is black.
         var tilePixels = null;
-        function readBufferStats() {
+        var readBufferValues = null;
+        function readBufferStats(singleTile) {
           var display = window.__bloodvoxDisplay;
           var gl = gameGl || (display && display.glCanvas ? display.glCanvas.getContext('webgl2') || display.glCanvas.getContext('webgl') : null);
           if (!gl) return null;
@@ -954,17 +962,20 @@
           var tileBytes = tileW * tileH * 4;
           try {
             if (!tilePixels || tilePixels.length !== tileBytes) tilePixels = new Uint8Array(tileBytes);
-            var spots = [
-              [0, 0],
-              [width - tileW, 0],
-              [0, height - tileH],
-              [width - tileW, height - tileH],
-              [Math.floor((width - tileW) / 2), Math.floor((height - tileH) / 2)]
-            ];
+            var spots = singleTile
+              ? [[Math.floor((width - tileW) / 2), Math.floor((height - tileH) / 2)]]
+              : [
+                [0, 0],
+                [width - tileW, 0],
+                [0, height - tileH],
+                [width - tileW, height - tileH],
+                [Math.floor((width - tileW) / 2), Math.floor((height - tileH) / 2)]
+              ];
             var total = tileW * tileH;
             var sum = 0;
             var count = 0;
-            var values = new Float32Array(total * spots.length);
+            if (!readBufferValues || readBufferValues.length < total * spots.length) readBufferValues = new Float32Array(total * spots.length);
+            var values = readBufferValues;
             for (var t = 0; t < spots.length; t++) {
               gl.readPixels(spots[t][0], spots[t][1], tileW, tileH, gl.RGBA, gl.UNSIGNED_BYTE, tilePixels);
               for (var p = 0; p < total; p++) {
@@ -1138,16 +1149,21 @@
             setTimeout(function () { reloadWith({ safe: safeMode, compat: compatMode, direct: true }); }, 1200);
             return;
           }
-          if (!pixelMode && !stageTried('pixel')) {
-            markStageTried('pixel');
-            showFailure(report, 'BLANK PICTURE — TRYING PIXEL MODE', 'Reloading with pixel mode, the slowest and most compatible way to show the picture. It reads the finished frame and paints it as a plain image.');
-            setTimeout(function () { reloadWith({ pixel: true }); }, 1200);
-            return;
+          // Every automatic step has now been tried. Ask the graphics card one
+          // last time whether it drew anything, so the text the player copies
+          // says whether the game is drawing and only being hidden, or drawing
+          // nothing at all. One small square keeps this cheap even on a card
+          // that is struggling.
+          var lastFrame = readBufferStats(true);
+          if (lastFrame) {
+            report += '\nGraphics card frame: mean brightness ' + lastFrame.mean.toFixed(1) + ', contrast ' + (lastFrame.varied * 100).toFixed(1) + '%';
+          } else {
+            report += '\nGraphics card frame: not readable';
           }
           showFailure(
             report,
             'BLANK PICTURE DETECTED',
-            'The graphics card accepts the game but returns a blank picture even with the most compatible settings. Open the GRAPHICS REPORT from the menu and send the text: it says whether the game is drawing and only being hidden. Updating the browser and the graphics driver may also fix it.'
+            'The graphics card accepts the game but returns a blank picture even with the most compatible settings. Press COPY DETAILS below and send the text: it says whether the game is drawing and only being hidden. Updating the browser and the graphics driver may also fix it.'
           );
         }
 

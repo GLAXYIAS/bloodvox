@@ -134,6 +134,7 @@ let pixelTarget = null;
 let pixelUseTarget = PIXEL_TARGET_FORCED;
 let pixelStartedAt = 0;
 let pixelBlankChecks = 0;
+let pixelPersisted = false;
 if (PIXEL_MODE && displayCtx) {
   pixelCanvas = document.createElement('canvas');
   pixelCtx = pixelCanvas.getContext('2d', { willReadFrequently: true });
@@ -189,8 +190,8 @@ function drawPixelFrame() {
   for (let y = 0; y < height; y++) {
     pixelOutputWords.set(pixelInputWords.subarray((height - 1 - y) * rowWords, (height - y) * rowWords), y * rowWords);
   }
+  // The image keeps this exact buffer, so updating the bytes updates it.
   if (!pixelImage) pixelImage = new ImageData(pixelOutputBytes, width, height);
-  else pixelImage.data.set(pixelOutputBytes);
   pixelCtx.putImageData(pixelImage, 0, 0);
   if (gameCanvas.width !== width || gameCanvas.height !== height) {
     gameCanvas.width = width;
@@ -2803,6 +2804,13 @@ function frame(now) {
           }
         } else if (stats.varied >= 0.008) {
           pixelBlankChecks = 0;
+          // A pixel picture with a real scene in it is the fix for this machine,
+          // so remember it. The next visit then starts in the mode that works
+          // instead of showing a black game first and recovering again.
+          if (!pixelPersisted && pixelStartedAt && probeNow - pixelStartedAt > 4000) {
+            pixelPersisted = true;
+            try { localStorage.setItem(GRAPHICS_STORAGE_KEY, 'pixel'); } catch (error) { /* storage may be blocked */ }
+          }
         }
       }
     }

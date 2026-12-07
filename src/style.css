@@ -33,12 +33,6 @@ body.blit #game {
   image-rendering: auto;
 }
 
-/* Pixel mode stretches a slightly smaller read-back picture over the window.
-   Smooth stretching keeps the world readable instead of turning it into blocks. */
-body.pixel #game {
-  image-rendering: auto;
-}
-
 body.locked #game {
   cursor: none;
 }
