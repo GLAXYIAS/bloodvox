@@ -33,6 +33,12 @@ body.blit #game {
   image-rendering: auto;
 }
 
+/* Pixel mode stretches a slightly smaller read-back picture over the window.
+   Smooth stretching keeps the world readable instead of turning it into blocks. */
+body.pixel #game {
+  image-rendering: auto;
+}
+
 body.locked #game {
   cursor: none;
 }
@@ -665,6 +671,25 @@ h1 span {
   border-color: rgba(220, 80, 60, 0.85);
   background: #2a1210;
   color: #ffd9c4;
+}
+
+/* Plain-language escape hatch for a player who sees a black picture: it opens
+   the same report card the game shows on a failure, without a reload. */
+.graphics-report {
+  margin-top: 10px;
+  padding: 8px 12px;
+  border: 1px solid rgba(190, 60, 45, 0.35);
+  background: #14100f;
+  color: #cfc6b8;
+  font: inherit;
+  font-size: 10px;
+  letter-spacing: 2px;
+  cursor: pointer;
+}
+
+.graphics-report:hover {
+  background: #211714;
+  color: #f3ece0;
 }
 
 @media (max-width: 520px) {

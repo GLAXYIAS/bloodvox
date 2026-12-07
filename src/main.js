@@ -42,20 +42,28 @@ const LAB_MODE = PARAMS.has('lab');
 // the support links use that) or from the GRAPHICS buttons in the menu, which
 // remember the choice so a machine that needs light graphics stays on them.
 const GRAPHICS_STORAGE_KEY = 'bloodvox.graphics';
+const GRAPHICS_MODES = ['normal', 'safe', 'compat', 'direct', 'pixel'];
 function storedGraphicsMode() {
   try {
     const value = localStorage.getItem(GRAPHICS_STORAGE_KEY);
-    return value === 'safe' || value === 'compat' || value === 'direct' ? value : 'normal';
+    return GRAPHICS_MODES.includes(value) ? value : 'normal';
   } catch (error) {
     // Private windows and blocked storage throw on access.
     return 'normal';
   }
 }
-const URL_GRAPHICS_MODE = PARAMS.has('compat') ? 'compat' : PARAMS.has('safe') ? 'safe' : PARAMS.has('direct') ? 'direct' : null;
+const URL_GRAPHICS_MODE = PARAMS.has('pixel') ? 'pixel' : PARAMS.has('compat') ? 'compat' : PARAMS.has('safe') ? 'safe' : PARAMS.has('direct') ? 'direct' : null;
 const GRAPHICS_MODE = URL_GRAPHICS_MODE || storedGraphicsMode();
-const SAFE_MODE = GRAPHICS_MODE === 'safe';
-const COMPAT_MODE = GRAPHICS_MODE === 'compat';
-const LOW_MODE = SAFE_MODE || COMPAT_MODE;
+// Pixel mode is a way of showing the picture, not a quality level, so it can
+// travel with safe or compatibility settings: the recovery ladder asks for
+// ?pixel=1&safe=1 when it wants both at once.
+const SAFE_MODE = GRAPHICS_MODE === 'safe' || PARAMS.has('safe');
+const COMPAT_MODE = GRAPHICS_MODE === 'compat' || PARAMS.has('compat');
+// Pixel mode hands the finished picture to the page as ordinary pixels instead
+// of letting the browser show the WebGL canvas. It is the last resort for a
+// machine that shows every WebGL picture as black.
+const PIXEL_MODE = GRAPHICS_MODE === 'pixel' || PARAMS.has('pixel');
+const LOW_MODE = SAFE_MODE || COMPAT_MODE || PIXEL_MODE;
 
 // ---------------------------------------------------------------- renderer
 const gameCanvas = document.getElementById('game');
@@ -70,16 +78,20 @@ if (PARAMS.has('blit')) DIRECT_MODE = false;
 let canvas = gameCanvas;
 let displayCtx = null;
 if (!DIRECT_MODE) {
-  displayCtx = gameCanvas.getContext('2d');
+  // Pixel mode asks for a processor-backed 2D canvas. It is drawn once per
+  // frame, so the cost is tiny, and it keeps the picture off the same
+  // accelerated canvas path that is failing in the first place.
+  displayCtx = PIXEL_MODE ? gameCanvas.getContext('2d', { willReadFrequently: true }) : gameCanvas.getContext('2d');
   if (displayCtx) {
     canvas = document.createElement('canvas');
     document.body.classList.add('blit');
+    if (PIXEL_MODE) document.body.classList.add('pixel');
   } else {
     // No 2D context at all: fall back to drawing straight to the visible canvas.
     DIRECT_MODE = true;
   }
 }
-let RES_SCALE = COMPAT_MODE ? 0.45 : SAFE_MODE ? 0.6 : 0.9;
+let RES_SCALE = PIXEL_MODE ? 0.5 : COMPAT_MODE ? 0.45 : SAFE_MODE ? 0.6 : 0.9;
 
 const renderer = new THREE.WebGLRenderer({
   canvas,
@@ -93,6 +105,127 @@ const renderer = new THREE.WebGLRenderer({
   failIfMajorPerformanceCaveat: false,
 });
 renderer.setPixelRatio(1);
+
+// ------------------------------------------------------- pixel presentation
+// Some graphics stacks will not show a WebGL canvas no matter how it is drawn:
+// straight to the screen, copied into a 2D canvas, at any size, the picture
+// arrives black while the rest of the page works. Pixel mode uses neither of
+// those paths. It reads the finished frame out of the graphics card with
+// readPixels and paints those bytes into a plain 2D canvas, which is a
+// different thing for the browser to put on screen. Reading every frame back
+// costs processor time, so pixel mode draws at a lower size and is the last
+// stage of the graphics ladder, never the default.
+const GL_CONTEXT = renderer.getContext();
+// There are two independent ways to get a finished frame out of the graphics
+// card. The first reads the screen's drawing buffer. The second asks the game to
+// draw into a texture instead, which is never shown by the browser at all, so
+// there is nothing for a broken picture path to black out. Pixel mode switches
+// to the texture by itself when the first way keeps coming back empty.
+const PIXEL_TARGET_FORCED = PARAMS.has('pixeltarget');
+let pixelCanvas = null;
+let pixelCtx = null;
+let pixelImage = null;
+let pixelBytes = null;
+let pixelInputWords = null;
+let pixelOutputBytes = null;
+let pixelOutputWords = null;
+let pixelActive = false;
+let pixelTarget = null;
+let pixelUseTarget = PIXEL_TARGET_FORCED;
+let pixelStartedAt = 0;
+let pixelBlankChecks = 0;
+if (PIXEL_MODE && displayCtx) {
+  pixelCanvas = document.createElement('canvas');
+  pixelCtx = pixelCanvas.getContext('2d', { willReadFrequently: true });
+  pixelActive = !!pixelCtx;
+}
+function drawPixelFrame() {
+  if (!pixelActive) return false;
+  const width = canvas.width;
+  const height = canvas.height;
+  if (!width || !height) return false;
+  const length = width * height * 4;
+  if (!pixelBytes || pixelBytes.length !== length) {
+    pixelBytes = new Uint8Array(length);
+    pixelInputWords = new Uint32Array(pixelBytes.buffer);
+    pixelOutputBytes = new Uint8ClampedArray(length);
+    pixelOutputWords = new Uint32Array(pixelOutputBytes.buffer);
+    pixelImage = null;
+  }
+  if (pixelCanvas.width !== width || pixelCanvas.height !== height) {
+    pixelCanvas.width = width;
+    pixelCanvas.height = height;
+    pixelImage = null;
+  }
+  try {
+    if (pixelUseTarget) {
+      if (!pixelTarget || pixelTarget.width !== width || pixelTarget.height !== height) {
+        if (pixelTarget) pixelTarget.dispose();
+        pixelTarget = new THREE.WebGLRenderTarget(width, height, {
+          depthBuffer: true,
+          stencilBuffer: false,
+          type: THREE.UnsignedByteType,
+          colorSpace: COMPAT_MODE ? THREE.LinearSRGBColorSpace : THREE.SRGBColorSpace,
+        });
+        pixelTarget.texture.minFilter = THREE.LinearFilter;
+        pixelTarget.texture.magFilter = THREE.LinearFilter;
+        pixelTarget.texture.generateMipmaps = false;
+      }
+      renderer.setRenderTarget(pixelTarget);
+      renderer.render(scene, camera);
+      renderer.setRenderTarget(null);
+      renderer.readRenderTargetPixels(pixelTarget, 0, 0, width, height, pixelBytes);
+    } else {
+      renderer.render(scene, camera);
+      // Read the frame the renderer just finished. This is the one moment the
+      // drawing buffer is guaranteed to hold it.
+      GL_CONTEXT.readPixels(0, 0, width, height, GL_CONTEXT.RGBA, GL_CONTEXT.UNSIGNED_BYTE, pixelBytes);
+    }
+  } catch (error) {
+    return false;
+  }
+  // WebGL hands over the bottom row first; an image wants the top row first.
+  const rowWords = width;
+  for (let y = 0; y < height; y++) {
+    pixelOutputWords.set(pixelInputWords.subarray((height - 1 - y) * rowWords, (height - y) * rowWords), y * rowWords);
+  }
+  if (!pixelImage) pixelImage = new ImageData(pixelOutputBytes, width, height);
+  else pixelImage.data.set(pixelOutputBytes);
+  pixelCtx.putImageData(pixelImage, 0, 0);
+  if (gameCanvas.width !== width || gameCanvas.height !== height) {
+    gameCanvas.width = width;
+    gameCanvas.height = height;
+  }
+  displayCtx.drawImage(pixelCanvas, 0, 0, width, height);
+  if (!pixelStartedAt) pixelStartedAt = performance.now();
+  return true;
+}
+// Brightness and contrast of the picture pixel mode just painted, measured on
+// the pixel bytes themselves. The page's blank-picture check cannot trust a
+// WebGL canvas read-back on a machine that blacks those out.
+function samplePixelStats() {
+  if (!pixelOutputBytes) return null;
+  const total = canvas.width * canvas.height;
+  if (!total) return null;
+  const step = Math.max(1, Math.floor(total / 6000));
+  let sum = 0;
+  let count = 0;
+  for (let i = 0; i < total; i += step) {
+    const at = i * 4;
+    sum += (pixelOutputBytes[at] + pixelOutputBytes[at + 1] + pixelOutputBytes[at + 2]) / 3;
+    count += 1;
+  }
+  if (!count) return null;
+  const mean = sum / count;
+  let varied = 0;
+  for (let i = 0; i < total; i += step) {
+    const at = i * 4;
+    const value = (pixelOutputBytes[at] + pixelOutputBytes[at + 1] + pixelOutputBytes[at + 2]) / 3;
+    if (value > mean + 9 || value < mean - 9) varied += 1;
+  }
+  return { mean, varied: varied / count };
+}
+
 // Graphics cards that only offer WebGL 1 still render the game, but shadow
 // maps and the full internal resolution are too heavy for them. Drop to the
 // safe settings instead of running at a few frames per second.
@@ -105,7 +238,7 @@ renderer.toneMapping = COMPAT_MODE ? THREE.NoToneMapping : THREE.ACESFilmicToneM
 renderer.toneMappingExposure = 1.6;
 if (COMPAT_MODE) document.body.classList.add('compat');
 try { window.__bloodvoxAttachGL?.(renderer.getContext()); } catch (error) { /* diagnostics only */ }
-window.__bloodvoxDisplay = displayCtx ? { canvas: gameCanvas, ctx: displayCtx, glCanvas: canvas } : null;
+window.__bloodvoxDisplay = displayCtx ? { canvas: gameCanvas, ctx: displayCtx, glCanvas: canvas, pixel: pixelActive } : null;
 // The page's startup script reports failures in a card with a COPY button.
 // Taking over the context-loss case here keeps a dropped context from leaving
 // nothing but a black canvas behind.
@@ -231,6 +364,9 @@ if (SOFTWARE_GL) {
 window.__bloodvoxGraphics = {
   mode: GRAPHICS_MODE,
   direct: DIRECT_MODE,
+  pixel: pixelActive,
+  pixelRequested: PIXEL_MODE,
+  pixelTarget: pixelUseTarget,
   webgl1: renderer.capabilities.isWebGL2 === false,
   software: SOFTWARE_GL,
 };
@@ -632,7 +768,7 @@ function refreshGraphicsButtons() {
 for (const button of graphicsButtons) {
   button.addEventListener('click', () => {
     const picked = button.dataset.graphics;
-    const mode = picked === 'compat' || picked === 'safe' || picked === 'direct' ? picked : 'normal';
+    const mode = picked === 'compat' || picked === 'safe' || picked === 'direct' || picked === 'pixel' ? picked : 'normal';
     try { localStorage.setItem(GRAPHICS_STORAGE_KEY, mode); } catch (error) { /* storage may be blocked */ }
     // Clicking the mode that is already on does nothing instead of reloading
     // the page for no reason. DIRECT is a presentation choice, so it only
@@ -2178,13 +2314,15 @@ function beginWarmup() {
   document.body.classList.add('locked');
   overlay.classList.remove('hidden');
   overlay.classList.remove('paused');
-  overlay.querySelector('.tag').textContent = COMPAT_MODE
-    ? 'entering the arena · compatibility graphics'
-    : SAFE_MODE
-      ? 'entering the arena · safe graphics'
-      : DIRECT_MODE
-        ? 'entering the arena · direct picture'
-        : 'entering the arena · loading the scene';
+  overlay.querySelector('.tag').textContent = PIXEL_MODE
+    ? 'entering the arena · pixel picture'
+    : COMPAT_MODE
+      ? 'entering the arena · compatibility graphics'
+      : SAFE_MODE
+        ? 'entering the arena · safe graphics'
+        : DIRECT_MODE
+          ? 'entering the arena · direct picture'
+          : 'entering the arena · loading the scene';
 }
 
 function finishWarmup() {
@@ -2509,10 +2647,25 @@ function resize() {
   // a permanently black scene.
   const w = Math.max(1, window.innerWidth);
   const h = Math.max(1, window.innerHeight);
-  renderer.setSize(Math.floor(w * RES_SCALE), Math.floor(h * RES_SCALE), false);
+  let renderW = Math.floor(w * RES_SCALE);
+  let renderH = Math.floor(h * RES_SCALE);
+  // Reading every pixel back costs processor time, so pixel mode caps its
+  // internal size and lets the 2D canvas stretch the picture to the window.
+  if (PIXEL_MODE) {
+    // Enough detail to see a target across the yard, but small enough that a
+    // full read-back every frame stays affordable on a weak machine.
+    const cap = 960;
+    const biggest = Math.max(renderW, renderH);
+    if (biggest > cap) {
+      const scale = cap / biggest;
+      renderW = Math.max(1, Math.floor(renderW * scale));
+      renderH = Math.max(1, Math.floor(renderH * scale));
+    }
+  }
+  renderer.setSize(renderW, renderH, false);
   if (displayCtx) {
-    gameCanvas.width = Math.max(1, Math.floor(w * RES_SCALE));
-    gameCanvas.height = Math.max(1, Math.floor(h * RES_SCALE));
+    gameCanvas.width = renderW;
+    gameCanvas.height = renderH;
   }
   gameCanvas.style.width = '100%';
   gameCanvas.style.height = '100%';
@@ -2625,18 +2778,48 @@ function frame(now) {
   sun.target.position.set(player.pos.x, 0, player.pos.z);
   sun.target.updateMatrixWorld();
 
-  renderer.render(scene, camera);
-  if (displayCtx) {
-    if (gameCanvas.width !== canvas.width || gameCanvas.height !== canvas.height) {
-      gameCanvas.width = canvas.width;
-      gameCanvas.height = canvas.height;
-    }
-    displayCtx.drawImage(canvas, 0, 0, gameCanvas.width, gameCanvas.height);
-  } else {
+  if (pixelActive) {
+    // Pixel mode renders inside drawPixelFrame, because its two read-back ways
+    // differ in where the scene has to be drawn.
+    drawPixelFrame();
+    // The picture check in index.html cannot always read a WebGL canvas on
+    // the machines that need this mode, so report the picture that was just
+    // painted into the ordinary canvas instead.
     const probeNow = performance.now();
-    if (probeNow - visualProbeAt > 1200) {
+    if (probeNow - visualProbeAt > 1000) {
       visualProbeAt = probeNow;
-      window.__bloodvoxVisual = { at: probeNow, stats: sampleFrameStats(canvas) };
+      const stats = samplePixelStats();
+      if (stats) {
+        window.__bloodvoxVisual = { at: probeNow, stats, pixel: true };
+        // Empty frames from one read-back way may be the way, not the game.
+        // After a couple of seconds, try the other one once.
+        if (!pixelUseTarget && !PIXEL_TARGET_FORCED && pixelStartedAt && probeNow - pixelStartedAt > 2500 && stats.varied < 0.008) {
+          pixelBlankChecks += 1;
+          if (pixelBlankChecks >= 2) {
+            pixelUseTarget = true;
+            if (pixelTarget) { pixelTarget.dispose(); pixelTarget = null; }
+            // Keep the diagnostics in step with the live choice.
+            try { window.__bloodvoxGraphics.pixelTarget = true; } catch (error) { /* diagnostics only */ }
+          }
+        } else if (stats.varied >= 0.008) {
+          pixelBlankChecks = 0;
+        }
+      }
+    }
+  } else {
+    renderer.render(scene, camera);
+    if (displayCtx) {
+      if (gameCanvas.width !== canvas.width || gameCanvas.height !== canvas.height) {
+        gameCanvas.width = canvas.width;
+        gameCanvas.height = canvas.height;
+      }
+      displayCtx.drawImage(canvas, 0, 0, gameCanvas.width, gameCanvas.height);
+    } else {
+      const probeNow = performance.now();
+      if (probeNow - visualProbeAt > 1200) {
+        visualProbeAt = probeNow;
+        window.__bloodvoxVisual = { at: probeNow, stats: sampleFrameStats(canvas) };
+      }
     }
   }
   if (warming && running) {
