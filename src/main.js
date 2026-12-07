@@ -85,7 +85,6 @@ if (!DIRECT_MODE) {
   if (displayCtx) {
     canvas = document.createElement('canvas');
     document.body.classList.add('blit');
-    if (PIXEL_MODE) document.body.classList.add('pixel');
   } else {
     // No 2D context at all: fall back to drawing straight to the visible canvas.
     DIRECT_MODE = true;

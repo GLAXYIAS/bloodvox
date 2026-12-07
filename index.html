@@ -6,7 +6,7 @@
     <!-- Changed with every deploy. A tab left open across an update compares
          this stamp with the published page and reloads itself once, so nobody
          keeps playing a build whose bugs were already fixed. -->
-    <meta name="bloodvox-build" content="2026-12-07T00:12Z" />
+    <meta name="bloodvox-build" content="2026-12-07T00:17Z" />
     <title>BLOODVOX — voxel gore physics sandbox</title>
     <!-- Inline icon: no separate file and no favicon request for the browser to make. -->
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23060708'/%3E%3Ctext x='16' y='23' font-family='monospace' font-size='17' font-weight='bold' fill='%23c8342a' text-anchor='middle'%3EBV%3C/text%3E%3C/svg%3E" />
@@ -1154,9 +1154,11 @@
           // says whether the game is drawing and only being hidden, or drawing
           // nothing at all. One small square keeps this cheap even on a card
           // that is struggling.
-          var lastFrame = readBufferStats(true);
+          // In pixel mode the frame the game reads back is the one that counts;
+          // the screen buffer is never drawn to then.
+          var lastFrame = pixelMode && window.__bloodvoxVisual ? window.__bloodvoxVisual.stats : readBufferStats(true);
           if (lastFrame) {
-            report += '\nGraphics card frame: mean brightness ' + lastFrame.mean.toFixed(1) + ', contrast ' + (lastFrame.varied * 100).toFixed(1) + '%';
+            report += '\nGraphics card frame: mean brightness ' + lastFrame.mean.toFixed(1) + ', contrast ' + (lastFrame.varied * 100).toFixed(1) + '%' + (pixelMode ? ' (read back for the picture)' : '');
           } else {
             report += '\nGraphics card frame: not readable';
           }
