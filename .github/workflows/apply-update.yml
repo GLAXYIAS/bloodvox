@@ -1,0 +1,20 @@
+name: Apply update
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+      - name: Apply the update patch
+        run: |
+          gzip -dc update.patch.gz.b64 > update.patch
+          git apply --index update.patch
+          git rm -f --ignore-unmatch apply-update.yml .github/workflows/apply-update.yml update.patch.gz.b64
+          git -c user.name="GLAXYAS" -c user.email="galaxyytgaming@gmail.com" commit -m "Fix the last line of the picture report"
+          git push origin HEAD:main
