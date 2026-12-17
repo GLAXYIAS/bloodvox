@@ -3,10 +3,9 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <!-- Changed with every deploy. A tab left open across an update compares
-         this stamp with the published page and reloads itself once, so nobody
-         keeps playing a build whose bugs were already fixed. -->
-    <meta name="bloodvox-build" content="2026-12-07T00:17Z" />
+    <!-- Changed with every deploy. The failure and graphics reports show this
+         stamp so a report always names the build it came from. -->
+    <meta name="bloodvox-build" content="2026-12-17T00:00Z" />
     <title>BLOODVOX — voxel gore physics sandbox</title>
     <!-- Inline icon: no separate file and no favicon request for the browser to make. -->
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23060708'/%3E%3Ctext x='16' y='23' font-family='monospace' font-size='17' font-weight='bold' fill='%23c8342a' text-anchor='middle'%3EBV%3C/text%3E%3C/svg%3E" />
@@ -723,29 +722,10 @@
           closeBtn.hidden = false;
         };
 
-        // GitHub Pages serves the page with a ten minute cache. A tab that was
-        // opened before an update can keep running an old build for a long
-        // time, which looks exactly like a bug that was already fixed. Compare
-        // the build stamp with the published page and reload once when they
-        // differ; the unique parameter makes the browser skip its cache.
-        function refreshStaleBuild() {
-          if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
-          if (!window.fetch) return;
-          var reloads = 0;
-          try { reloads = Number(sessionStorage.getItem('bloodvox.buildReloads') || '0') || 0; } catch (error) { reloads = 2; }
-          if (reloads >= 2) return;
-          window.fetch(location.pathname + '?build=' + Date.now(), { cache: 'no-store' })
-            .then(function (response) { return response && response.ok ? response.text() : ''; })
-            .then(function (html) {
-              var found = /<meta[^>]+name=["']bloodvox-build["'][^>]+content=["']([^"']+)["']/i.exec(html || '');
-              if (!found || found[1] === BUILD_ID) return;
-              try { sessionStorage.setItem('bloodvox.buildReloads', String(reloads + 1)); } catch (error) { /* ignore */ }
-              var params = new URLSearchParams(location.search);
-              params.set('v', String(Date.now()));
-              location.replace(location.pathname + '?' + params.toString());
-            })
-            .catch(function () { /* offline: the local copy still plays */ });
-        }
+        // Nothing in the page talks to the network after it loads. The game
+        // used to ask the server for the published page to spot a stale tab;
+        // that request is gone so a blocked or filtered network can never
+        // stall startup, and an offline copy makes no requests at all.
 
         // A black canvas with a working DOM HUD means the render loop stopped
         // or the GPU is returning black frames. Instrument the game's context
@@ -1334,7 +1314,6 @@
           state.textContent = 'LOADING';
           state.className = 'boot-state';
           boot.hidden = true;
-          setTimeout(refreshStaleBuild, 1200);
           // Direct drawing has no separate picture to inspect, so the page
           // cannot tell whether the browser is showing it. Always leave the
           // player a way out if the screen stays black in this mode.
